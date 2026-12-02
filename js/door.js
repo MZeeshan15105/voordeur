@@ -114,7 +114,7 @@ export async function route(from, to) {
   if (!j.routes?.length) throw new Error('no route');
   const r = j.routes[0];
   return { line: r.geometry.coordinates, dist: r.distance, time: r.duration,
-    steps: r.legs[0].steps.map(s => ({ type: s.maneuver.type, mod: s.maneuver.modifier || '', name: s.name, at: s.maneuver.location, dist: s.distance })) };
+    steps: r.legs[0].steps.map(s => ({ type: s.maneuver.type, mod: s.maneuver.modifier || '', exit: s.maneuver.exit, name: s.name, at: s.maneuver.location, dist: s.distance })) };
 }
 
 /* ---------- door ----------

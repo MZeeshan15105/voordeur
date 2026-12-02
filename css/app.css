@@ -20,7 +20,7 @@ button{font:inherit;color:inherit}
   background:var(--surface);border-bottom:1px solid var(--line)}
 .turn{width:44px;height:44px;flex:none;color:var(--orange)}
 .turn svg{width:44px;height:44px}
-.big{font-family:var(--num);font-size:30px;font-weight:800;white-space:nowrap;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big{font-family:var(--num);font-size:26px;font-weight:800;line-height:1.08;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .small{font-size:19px;font-weight:500;margin-top:4px;line-height:1.15}
 .small:empty{display:none}
 body[data-moment="arrive"] .turn,body[data-moment="done"] .turn{color:var(--drop)}
@@ -82,7 +82,10 @@ body[data-moment="ride"] .credit,body[data-moment="arrive"] .credit{display:none
   box-shadow:0 4px 10px rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer}
 .fab svg{width:22px;height:22px}
 .fab.mode{top:calc(env(safe-area-inset-top,0px) + 16px)}
+.fab.sound{top:calc(env(safe-area-inset-top,0px) + 84px)}
+.fab.sound[aria-pressed="true"]{color:var(--orange)}
 body:not([data-moment="start"]):not([data-moment="preview"]) .fab.mode{top:calc(var(--bannerH,96px) + 12px)}
+body:not([data-moment="start"]):not([data-moment="preview"]) .fab.sound{top:calc(var(--bannerH,96px) + 80px)}
 #recentre{bottom:var(--sheetH,200px);margin-bottom:12px}
 
 /* map markers */

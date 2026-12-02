@@ -1,6 +1,7 @@
 import { THEME } from './theme.js';
 import { buildStyle, applyColours } from './style.js';
 import * as D from './door.js';
+import { ICONS, instruction, voice, say, metres } from './nav.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -51,15 +52,7 @@ function pad() {
 }
 
 /* ---------- icons ---------- */
-const IC = {
-  straight: '<svg viewBox="0 0 44 44"><path d="M22 6l10 11h-7v21h-6V17h-7z" fill="currentColor"/></svg>',
-  right: '<svg viewBox="0 0 44 44"><path d="M12 38V23c0-5 4-9 9-9h8V8l11 10-11 10v-6h-8c-1 0-2 1-2 2v14z" fill="currentColor"/></svg>',
-  left: '<svg viewBox="0 0 44 44"><path d="M32 38V23c0-5-4-9-9-9h-8V8L4 18l11 10v-6h8c1 0 2 1 2 2v14z" fill="currentColor"/></svg>',
-  'slight right': '<svg viewBox="0 0 44 44"><path d="M15 38V24c0-3 1-5 3-7l7-7-4-4h13v13l-4-4-7 7c-1 1-2 2-2 4v12z" fill="currentColor"/></svg>',
-  'slight left': '<svg viewBox="0 0 44 44"><path d="M29 38V24c0-3-1-5-3-7l-7-7 4-4H10v13l4-4 7 7c1 1 2 2 2 4v12z" fill="currentColor"/></svg>',
-  door: '<svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"><path d="M12 39V7h20v32"/><path d="M6 39h32"/><circle cx="26" cy="23" r="1.8" fill="currentColor" stroke="none"/></svg>'
-};
-IC['sharp right'] = IC.right; IC['sharp left'] = IC.left; IC.uturn = IC.left;
+const IC = ICONS;
 
 /* ---------- markers ---------- */
 const puckEl = document.createElement('div'); puckEl.className = 'puck';
@@ -186,15 +179,32 @@ function at(s) { // point and direction at distance s along the route
 }
 function banner(s) {
   const left = O.cum[O.cum.length - 1] - s;
-  if (left <= 60) return setBanner('door', O.side ? `Door on your ${O.side}` : 'Arriving', '');
+  if (left <= 60) {
+    setBanner('door', O.side ? `Door on your ${O.side}` : 'Arriving', `Ring ${unitOf(O.drop)}`);
+    if (ride && !ride.saidDoor) { ride.saidDoor = true; say(`${O.side ? 'The door is on your ' + O.side : 'You are arriving'}. Ring ${unitOf(O.drop).replace('-', ' ')}.`); }
+    return;
+  }
   const next = O.steps.find(st => st.s > s + 3 && st.type !== 'depart');
-  if (!next || next.type === 'arrive') return setBanner('straight', round(left), `Stop at ${O.drop.number}`);
-  const kind = next.mod && IC[next.mod] ? next.mod : 'straight';
+  if (!next || next.type === 'arrive') { setBanner('straight', `Stop at ${O.drop.number}`, round(left)); return; }
+  const ins = instruction(next), d = next.s - s;
   const name = next.name || (O.steps.find(st => st.s > next.s && st.name) || {}).name || '';
-  setBanner(kind, round(next.s - s), name);
-  const d = next.s - s; if (d < 40 && ride && ride.warned !== next.s) { ride.warned = next.s; buzz(kind.includes('left') ? [60, 80, 60] : [220]); }
+  setBanner(ins.icon, ins.text, name ? `${round(d)} · ${name}` : round(d));
+  if (!ride) return;
+  // spoken: once ahead of the turn, once at the turn
+  const key = next.s;
+  if (d <= 150 && d > 45 && ride.saidFar !== key) { ride.saidFar = key; say(`In ${metres(d)}, ${ins.say.toLowerCase()}${name ? ' onto ' + name : ''}`); }
+  if (d <= 25 && ride.saidNear !== key) { ride.saidNear = key; say(`${ins.say} now`); }
+  if (d < 40 && ride.warned !== key) { ride.warned = key; buzz(ins.icon.includes('left') ? [60, 80, 60] : [220]); }
 }
+const unitOf = (d) => `${d.number}${d.letter}${d.addition ? '-' + d.addition : ''}`;
 function setBanner(icon, big, small) { $('turnIcon').innerHTML = IC[icon] || IC.straight; $('bBig').textContent = big; $('bSmall').textContent = small; }
+
+/* ---------- sound ---------- */
+const SPK_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+const SPK_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+function soundIcon() { $('soundKey').innerHTML = voice.on ? SPK_ON : SPK_OFF; $('soundKey').setAttribute('aria-pressed', String(voice.on)); }
+$('soundKey').onclick = () => { voice.set(!voice.on); soundIcon(); toast(voice.on ? 'Spoken directions on' : 'Sound off', 1400); };
+soundIcon();
 
 $('start').onclick = () => {
   moment('ride'); follow = true; puck.setLngLat(O.r.line[0]).addTo(map); pickMk && pickMk.remove(); // picked up
