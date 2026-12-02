@@ -1,9 +1,14 @@
-import { THEME } from './theme.js';
-import { buildStyle, applyColours } from './style.js';
-import * as D from './door.js';
-import { ICONS, instruction, voice, say, metres } from './nav.js';
+import { THEME } from './theme.js?v=2612021856';
+import { buildStyle, applyColours } from './style.js?v=2612021856';
+import * as D from './door.js?v=2612021856';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021856';
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id) || stub(id);
+function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
+  const e = document.createElement(id.endsWith('Key') ? 'button' : 'div'); e.id = id; e.hidden = /Key$/.test(id) ? false : true;
+  if (id === 'soundKey') { e.className = 'fab sound'; document.body.appendChild(e); } else { e.hidden = true; document.body.appendChild(e); }
+  return e;
+}
 const body = document.body;
 const GRONINGEN = [6.5665, 53.2194];
 const EXAMPLE = { pickup: 'Poelestraat 15', drop: 'Nieuwe Boteringestraat 11a-1', note: 'Bell 11a-1, first floor' };
