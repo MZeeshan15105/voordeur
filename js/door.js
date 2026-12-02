@@ -108,13 +108,74 @@ export function floorGuess(addr, note) {
 }
 
 /* ---------- route ---------- */
-export async function route(from, to) {
-  const u = `${OSRM}${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true`;
+/* ---------- route: the shortest legal bike route ----------
+   Two free route services are asked at the same time:
+   - Valhalla (FOSSGIS) in "shortest" mode: distance only
+   - OSRM (FOSSGIS) bike profile: fastest, plus its alternatives
+   Routes through Groningen streets where cycling is not allowed right now are dropped.
+   Of what is left, the shortest wins. */
+const VALHALLA = 'https://valhalla1.openstreetmap.de/route';
+
+// Groningen city centre: bicycles allowed only in these hours (Gemeenteblad 2024, 482851)
+export const TIME_RULES = [
+  { street: 'Oosterstraat', from: 21, to: 9 },
+  { street: 'Carolieweg', from: 21, to: 9 },
+  { street: 'Gelkingestraat', from: 5, to: 12 }
+];
+export function bannedNow(names, date = new Date()) {
+  const h = date.getHours() + date.getMinutes() / 60;
+  return TIME_RULES.filter(r => names.includes(r.street) && !(r.from < r.to ? (h >= r.from && h < r.to) : (h >= r.from || h < r.to))).map(r => r.street);
+}
+
+function decode6(str) { // Valhalla encoded polyline, 6 decimals
+  let i = 0, lat = 0, lng = 0; const out = [];
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let b, shift = 0, res = 0;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      const d = (res & 1) ? ~(res >> 1) : (res >> 1);
+      if (k === 0) lat += d; else lng += d;
+    }
+    out.push([lng / 1e6, lat / 1e6]);
+  }
+  return out;
+}
+// Valhalla manoeuvre numbers -> the same words OSRM uses
+const VT = { 1: ['depart', 'straight'], 2: ['depart', 'right'], 3: ['depart', 'left'], 4: ['arrive', 'straight'], 5: ['arrive', 'right'], 6: ['arrive', 'left'],
+  7: ['new name', 'straight'], 8: ['continue', 'straight'], 9: ['turn', 'slight right'], 10: ['turn', 'right'], 11: ['turn', 'sharp right'], 12: ['turn', 'uturn'],
+  13: ['turn', 'uturn'], 14: ['turn', 'sharp left'], 15: ['turn', 'left'], 16: ['turn', 'slight left'], 17: ['continue', 'straight'], 18: ['fork', 'slight right'],
+  19: ['fork', 'slight left'], 20: ['fork', 'slight right'], 21: ['fork', 'slight left'], 22: ['fork', 'straight'], 23: ['fork', 'slight right'], 24: ['fork', 'slight left'],
+  25: ['merge', 'straight'], 26: ['roundabout', 'right'], 27: ['new name', 'straight'] };
+
+async function valhalla(from, to) {
+  const body = JSON.stringify({ locations: [{ lat: from[1], lon: from[0] }, { lat: to[1], lon: to[0] }], costing: 'bicycle',
+    costing_options: { bicycle: { shortest: true, bicycle_type: 'city' } }, units: 'kilometers', language: 'en-US' });
+  const j = await (await fetch(VALHALLA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
+  if (!j.trip) throw new Error('no route');
+  const leg = j.trip.legs[0], line = decode6(leg.shape);
+  const steps = leg.maneuvers.map(m => { const [type, mod] = VT[m.type] || ['turn', 'straight'];
+    return { type, mod, exit: m.roundabout_exit_count, name: (m.street_names || [])[0] || '', at: line[m.begin_shape_index], dist: m.length * 1000 }; });
+  return { engine: 'shortest', line, dist: j.trip.summary.length * 1000, time: j.trip.summary.time, steps, names: leg.maneuvers.map(m => (m.street_names || [])[0]).filter(Boolean) };
+}
+async function osrm(from, to) {
+  const u = `${OSRM}${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true&alternatives=3`;
   const j = await (await fetch(u)).json();
   if (!j.routes?.length) throw new Error('no route');
-  const r = j.routes[0];
-  return { line: r.geometry.coordinates, dist: r.distance, time: r.duration,
-    steps: r.legs[0].steps.map(s => ({ type: s.maneuver.type, mod: s.maneuver.modifier || '', exit: s.maneuver.exit, name: s.name, at: s.maneuver.location, dist: s.distance })) };
+  return j.routes.map(r => ({ engine: 'fastest', line: r.geometry.coordinates, dist: r.distance, time: r.duration,
+    steps: r.legs[0].steps.map(s => ({ type: s.maneuver.type, mod: s.maneuver.modifier || '', exit: s.maneuver.exit, name: s.name, at: s.maneuver.location, dist: s.distance })),
+    names: r.legs[0].steps.map(s => s.name).filter(Boolean) }));
+}
+export async function route(from, to) {
+  const [v, o] = await Promise.allSettled([valhalla(from, to), osrm(from, to)]);
+  const all = [...(v.status === 'fulfilled' ? [v.value] : []), ...(o.status === 'fulfilled' ? o.value : [])];
+  if (!all.length) throw new Error('no route');
+  // The first and last street cannot be avoided (pickup or door is on it), so only the streets in between decide
+  const middle = (r) => r.names.slice(1, -1);
+  const legal = all.filter(r => !bannedNow(middle(r)).length);
+  const pick = (legal.length ? legal : all).slice().sort((a, b) => a.dist - b.dist)[0];
+  pick.banned = bannedNow(pick.names); // tell the rider where to walk the bike
+  pick.options = all.length;
+  return pick;
 }
 
 /* ---------- door ----------
