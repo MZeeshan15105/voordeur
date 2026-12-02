@@ -97,6 +97,27 @@ $('example').onclick = async () => {
 };
 
 /* ---------- order ---------- */
+// distances along a route and where each turn sits on it
+function routeData(r) {
+  const cum = [0]; for (let i = 1; i < r.line.length; i++) cum.push(cum[i - 1] + D.dist(r.line[i - 1], r.line[i]));
+  const steps = r.steps.map(st => { let bi = 0, bd = 1e9; r.line.forEach((p, i) => { const d = D.dist(p, st.at); if (d < bd) { bd = d; bi = i; } }); return { ...st, s: cum[bi] }; });
+  return { cum, steps };
+}
+// nearest point on the route to a position: distance along the route, and how far off it we are
+function snap(pt) {
+  const L = O.r.line; let best = { s: 0, d: 1e9, p: L[0], i: 1 };
+  for (let i = 1; i < L.length; i++) {
+    const a = L[i - 1], b = L[i], B = D.toLocal(b[0], b[1], a), P = D.toLocal(pt[0], pt[1], a);
+    const l2 = B[0] * B[0] + B[1] * B[1] || 1, t = Math.max(0, Math.min(1, (P[0] * B[0] + P[1] * B[1]) / l2));
+    const d = Math.hypot(P[0] - B[0] * t, P[1] - B[1] * t);
+    if (d < best.d) best = { s: O.cum[i - 1] + Math.sqrt(l2) * t, d, p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], i };
+  }
+  return best;
+}
+function useRoute(r) { // swap in a new route (after going off route)
+  O.r = r; const { cum, steps } = routeData(r); O.cum = cum; O.steps = steps;
+  map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.line } });
+}
 let O = null; // current order
 async function prepare(pickup, drop, note) {
   let r;
@@ -115,9 +136,7 @@ async function prepare(pickup, drop, note) {
   const side = door ? D.sideOf(r.line, door.door) : null;
   const floor = D.floorGuess(drop, note);
   const bells = await D.bells(drop);
-  // cumulative distances along the route
-  const cum = [0]; for (let i = 1; i < r.line.length; i++) cum.push(cum[i - 1] + D.dist(r.line[i - 1], r.line[i]));
-  const steps = r.steps.map(s => { let bi = 0, bd = 1e9; r.line.forEach((p, i) => { const d = D.dist(p, s.at); if (d < bd) { bd = d; bi = i; } }); return { ...s, s: cum[bi] }; });
+  const { cum, steps } = routeData(r);
   O = { pickup, drop, note, r, cum, steps, door, side, floor, bells, parts };
 
   map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.line } });
@@ -179,7 +198,7 @@ function setBanner(icon, big, small) { $('turnIcon').innerHTML = IC[icon] || IC.
 
 $('start').onclick = () => {
   moment('ride'); follow = true; puck.setLngLat(O.r.line[0]).addTo(map); pickMk && pickMk.remove(); // picked up
-  const useGps = gpsFix && D.dist(gpsFix, O.r.line[0]) < 300;
+  const useGps = !!gpsFix && snap(gpsFix).d < 300;
   ride = { s: 0, gps: useGps, last: performance.now(), arrived: false };
   if (!useGps) toast('Demo ride: you are not on this route now');
   requestAnimationFrame(tick);
@@ -188,21 +207,39 @@ $('end').onclick = () => { ride = null; reset(); };
 function tick(now) {
   if (!ride) return;
   const dt = Math.min(0.1, (now - ride.last) / 1000); ride.last = now;
-  if (!ride.gps && !ride.freeze) ride.s += dt * 11; // demo speed, about 40 km/h so the demo is short
-  else if (gpsFix) { // snap GPS to the route
-    let bi = 0, bd = 1e9; O.r.line.forEach((p, i) => { const d = D.dist(p, gpsFix); if (d < bd) { bd = d; bi = i; } }); ride.s = O.cum[bi];
-    if (bd > 25 && !ride.rerouting) { ride.rerouting = true; toast('New route'); D.route(gpsFix, O.drop.point).then(r => { O.r = r; ride.rerouting = false; }).catch(() => ride.rerouting = false); }
+  let p, brg, newFix = false;
+  if (!ride.gps) {
+    if (!ride.freeze) ride.s += dt * 11; // demo speed, about 40 km/h so the demo is short
+    ({ p, brg } = at(Math.min(ride.s, O.cum[O.cum.length - 1])));
+  } else {
+    if (!gps.fix) { requestAnimationFrame(tick); return; }
+    newFix = gps.t !== ride.fixT; ride.fixT = gps.t;
+    const sn = snap(gps.fix);
+    if (sn.d <= 25) { // on the route: sit on the line, never jump backwards by small GPS wobbles
+      if (sn.s > ride.s - 15) ride.s = sn.s;
+      ride.offSince = null; p = sn.p; brg = at(ride.s).brg;
+    } else { // off the route: show where the rider really is, then make a new route
+      p = gps.fix; brg = gps.heading ?? at(sn.s).brg;
+      ride.offSince = ride.offSince || now;
+      if (now - ride.offSince > 3000 && (gps.acc ?? 99) < 40 && !ride.rerouting && now - (ride.lastReroute || 0) > 12000) {
+        ride.rerouting = true; ride.lastReroute = now; toast('New route');
+        D.route(gps.fix, O.door ? O.door.step : O.drop.point)
+          .then(r => { useRoute(r); ride.s = 0; ride.offSince = null; ride.warned = null; })
+          .catch(() => toast('No route. Keep going, trying again.'))
+          .finally(() => { ride.rerouting = false; });
+      }
+    }
   }
   const total = O.cum[O.cum.length - 1];
-  const { p, brg } = at(Math.min(ride.s, total));
   puck.setLngLat(p); puck.setRotation(brg);
-  banner(ride.s);
+  banner(Math.min(ride.s, total));
   if (total - ride.s <= 60 && !ride.arrived) { ride.arrived = true; arrive(); }
-  if (ride.s >= total) { ride = null; return; }
+  if (!ride.gps && ride.s >= total) { ride = null; return; }
   if (follow && !ride.arrived) {
-    ride.brg = ride.brg == null ? brg : ride.brg + (((brg - ride.brg + 540) % 360) - 180) * 0.08;
-    const H = innerHeight, P = pad();
-    map.jumpTo({ center: p, bearing: ride.brg, pitch: 48, zoom: 17.4, padding: { ...P, top: Math.round(H * 0.40) } });
+    ride.brg = ride.brg == null ? brg : ride.brg + (((brg - ride.brg + 540) % 360) - 180) * (ride.gps ? 0.25 : 0.08);
+    const H = innerHeight, P = pad(), view = { center: p, bearing: ride.brg, pitch: 48, zoom: 17.4, padding: { ...P, top: Math.round(H * 0.40) } };
+    if (!ride.gps) map.jumpTo(view);
+    else if (newFix) map.easeTo({ ...view, bearing: brg, duration: 900, easing: t => t }); // one smooth move per GPS fix, facing the way you ride
   }
   requestAnimationFrame(tick);
 }
@@ -235,10 +272,13 @@ $('movePin').onclick = () => {
 };
 
 /* ---------- GPS ---------- */
-let gpsFix = null;
-if ('geolocation' in navigator && location.protocol === 'https:') {
-  navigator.geolocation.watchPosition(pos => { gpsFix = [pos.coords.longitude, pos.coords.latitude]; },
-    () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
+const gps = { fix: null, acc: null, heading: null, t: 0 };
+let gpsFix = null; // last position, used to start routes from where the rider is
+if ('geolocation' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.geolocation.watchPosition(pos => {
+    const c = pos.coords; gps.fix = gpsFix = [c.longitude, c.latitude]; gps.acc = c.accuracy; gps.t = pos.timestamp;
+    gps.heading = (c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5) ? c.heading : null; // phone heading only while moving
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
 }
 try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
 

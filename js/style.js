@@ -61,12 +61,6 @@ export function buildStyle(c) {
       { id: 'bgt-bridge', type: 'fill', source: 'bgt', 'source-layer': 'overbruggingsdeel', paint: { 'fill-color': c.bridge } },
       { id: 'bgt-wall', type: 'line', source: 'bgt', 'source-layer': 'scheiding', paint: { 'line-color': c.wall, 'line-width': 1.5 } },
 
-      // Route sits under the buildings so houses never hide behind a blue line
-      { id: 'route-case', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': c.routeCase, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 6, 17, 14, 20, 30] } },
-      { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': c.route, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 4, 17, 9, 20, 20] } },
-
       // Buildings: real 3DBAG heights
       { id: 'bld', type: 'fill-extrusion', source: 'buildings', minzoom: 14,
         paint: { 'fill-extrusion-color': c.building, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0,
@@ -76,6 +70,12 @@ export function buildStyle(c) {
         paint: { 'fill-extrusion-color': c.dest, 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-vertical-gradient': true } },
       { id: 'dest-floor', type: 'fill-extrusion', source: 'dest', filter: ['==', ['get', 'part'], 'floor'],
         paint: { 'fill-extrusion-color': c.destFloor, 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.92 } },
+
+      // Route drawn after the buildings so it stays visible in narrow streets
+      { id: 'route-case', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': c.routeCase, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 6, 17, 14, 20, 30] } },
+      { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': c.route, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 4, 17, 9, 20, 20] } },
 
       // Labels
       { id: 'poi', type: 'symbol', source: 'ofm', 'source-layer': 'poi', minzoom: 16.5,
