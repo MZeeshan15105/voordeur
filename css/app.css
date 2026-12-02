@@ -1,15 +1,13 @@
 :root{
-  --ink:#121A22; --ink2:#5B6672; --surface:#FFFFFF; --line:#E3E6EA; --soft:#F3F5F7;
-  --route:#0B63CE; --drop:#1E8E4E; --pick:#D9822B;
-  --keyEdge:#C9D0D7; --sheetShadow:0 -8px 24px rgba(16,24,32,.10);
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,"Segoe UI",system-ui,sans-serif;
-  color-scheme:light;
-}
-body[data-night]{
-  --ink:#EEF2F6; --ink2:#9AA7B4; --surface:#16202B; --line:#26323F; --soft:#1E2934;
-  --route:#4C9BFF; --drop:#3CC47A; --pick:#F0A050; --keyEdge:#0B1118; --sheetShadow:0 -8px 24px rgba(0,0,0,.4);
+  /* Scoober app colours, measured from Zeeshan's Scoober screenshots */
+  --charcoal:#2B2A28; --card:#3F3D39; --round:#4C4843; --ring:#575654; --orange:#FE8000; --white:#FFFFFF;
+  --ink:#FFFFFF; --ink2:#B9B6B0; --surface:var(--charcoal); --line:#45433F; --soft:var(--card);
+  --route:#FE8000; --drop:#2E9E5B; --pick:#FE8000;
+  --sheetShadow:0 -6px 18px rgba(0,0,0,.25);
+  --font:"Rubik",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;
   color-scheme:dark;
 }
+body[data-night]{ --drop:#3CC47A; }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--surface);font-family:var(--font);color:var(--ink);-webkit-font-smoothing:antialiased}
@@ -20,10 +18,10 @@ button{font:inherit;color:inherit}
 .banner{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:14px;
   padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));
   background:var(--surface);border-bottom:1px solid var(--line)}
-.turn{width:44px;height:44px;flex:none;color:var(--route)}
+.turn{width:44px;height:44px;flex:none;color:var(--orange)}
 .turn svg{width:44px;height:44px}
-.big{font-size:34px;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.small{font-size:20px;font-weight:600;margin-top:4px;line-height:1.15}
+.big{font-size:30px;font-weight:800;white-space:nowrap;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.small{font-size:19px;font-weight:500;margin-top:4px;line-height:1.15}
 .small:empty{display:none}
 body[data-moment="arrive"] .turn,body[data-moment="done"] .turn{color:var(--drop)}
 
@@ -42,11 +40,12 @@ body[data-moment="ride"] .credit,body[data-moment="arrive"] .credit{display:none
 .results{list-style:none;margin:6px 0 0;padding:0;max-height:38vh;overflow:auto}
 .results li{padding:12px 4px;border-bottom:1px solid var(--line);font-size:16px;cursor:pointer}
 .results li:last-child{border-bottom:0}
-.link{display:block;border:0;background:none;padding:12px 0 2px;font-size:15px;font-weight:600;color:var(--route);cursor:pointer}
+.link{display:block;border:0;background:none;padding:12px 0 2px;font-size:16px;font-weight:500;color:var(--orange);cursor:pointer}
 
 .stops{list-style:none;margin:0;padding:0}
-.stops li{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:600;padding:6px 0}
-.stops .pt{width:12px;height:12px;border-radius:50%;flex:none}
+.stops li{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:700;padding:6px 0}
+.stops .pt{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid var(--ring);background:transparent!important}
+.stops .pick .pt{border-color:var(--orange)} .stops .drop .pt{border-color:var(--drop)}
 .stops .pick .pt{background:var(--pick)} .stops .drop .pt{background:var(--drop)}
 .meta{font-size:15px;color:var(--ink2);margin:6px 0 0 24px;font-variant-numeric:tabular-nums}
 
@@ -54,7 +53,7 @@ body[data-moment="ride"] .credit,body[data-moment="arrive"] .credit{display:none
 .rideline span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .eta{color:var(--ink2);font-weight:500;font-variant-numeric:tabular-nums;flex:none}
 
-.addr{font-size:19px;font-weight:600;letter-spacing:-.01em}
+.addr{font-size:20px;font-weight:700}
 .facts{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .fact{padding:10px 0}.fact+.fact{padding-left:12px;border-left:1px solid var(--line)}
 .fact .k{display:block;font-size:12px;color:var(--ink2)}
@@ -62,15 +61,15 @@ body[data-moment="ride"] .credit,body[data-moment="arrive"] .credit{display:none
 .fact .v.likely::after{content:" likely";font-size:12px;font-weight:500;color:var(--ink2)}
 .bellboard{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:12px}
 .bellboard span{font-size:13px;text-align:center;padding:6px 0;border-radius:6px;background:var(--soft);color:var(--ink2);font-variant-numeric:tabular-nums}
-.bellboard span.on{background:var(--drop);color:#fff;font-weight:700}
+.bellboard span.on{background:var(--orange);color:var(--charcoal);font-weight:700}
 
-/* keys: physical, like FietsCheck */
-.keys{display:flex;gap:8px;margin-top:14px}
-.key{flex:1;height:52px;border:0;border-radius:12px;background:var(--soft);font-size:17px;font-weight:600;cursor:pointer;
-  box-shadow:inset 0 0 0 1px var(--line),0 2px 0 var(--keyEdge);transition:transform .22s cubic-bezier(.3,.7,.4,1),box-shadow .22s}
-.key:active{transform:translateY(2px);box-shadow:inset 0 0 0 1px var(--line),0 0 0 var(--keyEdge);transition-duration:.04s}
-.key.go{background:var(--route);color:#fff;box-shadow:0 2px 0 #08408a}
-.key:focus-visible,.link:focus-visible,.fab:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+/* keys: Scoober style (white pill for the main action, dark grey for the rest) */
+.keys{display:flex;gap:10px;margin-top:16px}
+.key{flex:1;height:56px;border:0;border-radius:28px;background:var(--round);color:var(--white);font-size:18px;font-weight:700;cursor:pointer;
+  box-shadow:0 2px 0 rgba(0,0,0,.35);transition:transform .22s cubic-bezier(.3,.7,.4,1),box-shadow .22s}
+.key:active{transform:translateY(2px);box-shadow:0 0 0 rgba(0,0,0,.35);transition-duration:.04s}
+.key.go{background:var(--white);color:var(--charcoal)}
+.key:focus-visible,.link:focus-visible,.fab:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 .m-ride .keys{margin-top:10px}
 
 /* slide to confirm */
@@ -81,8 +80,8 @@ body[data-moment="ride"] .credit,body[data-moment="arrive"] .credit{display:none
 .credit{font-size:12px;color:var(--ink2);text-align:center;margin-top:12px}
 
 /* floating keys */
-.fab{position:fixed;z-index:4;right:max(16px,env(safe-area-inset-right,0px));width:48px;height:48px;border-radius:24px;border:0;background:var(--surface);color:var(--ink);
-  box-shadow:0 2px 8px rgba(16,24,32,.18);display:grid;place-items:center;cursor:pointer}
+.fab{position:fixed;z-index:4;right:max(16px,env(safe-area-inset-right,0px));width:56px;height:56px;border-radius:28px;border:0;background:var(--round);color:var(--white);
+  box-shadow:0 4px 10px rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer}
 .fab svg{width:22px;height:22px}
 .fab.mode{top:calc(env(safe-area-inset-top,0px) + 16px)}
 body:not([data-moment="start"]):not([data-moment="preview"]) .fab.mode{top:calc(env(safe-area-inset-top,0px) + 96px)}
@@ -90,9 +89,9 @@ body:not([data-moment="start"]):not([data-moment="preview"]) .fab.mode{top:calc(
 
 /* map markers */
 .puck{width:40px;height:40px;position:relative}
-.puck::before{content:"";position:absolute;inset:-14px;border-radius:50%;background:var(--route);opacity:.16}
+.puck::before{content:"";position:absolute;inset:-14px;border-radius:50%;background:var(--orange);opacity:.22}
 .puck .disc{position:absolute;inset:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);display:grid;place-items:center}
-.puck svg{width:22px;height:22px;color:var(--route)}
+.puck svg{width:22px;height:22px;color:var(--charcoal)}
 .pin{display:flex;flex-direction:column;align-items:center;pointer-events:none}
 .pin .head{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-radius:10px;background:var(--drop);color:#fff;font-weight:700;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap}
 .pin .head svg{width:18px;height:18px}
@@ -102,6 +101,6 @@ body:not([data-moment="start"]):not([data-moment="preview"]) .fab.mode{top:calc(
 .pin.likely .head{background:var(--surface);color:var(--drop);box-shadow:inset 0 0 0 2px var(--drop),0 2px 6px rgba(0,0,0,.2)}
 .plate{padding:3px 9px;border-radius:4px;background:#FBFAF6;color:#1D3557;border:2px solid #1D3557;font-weight:800;font-size:16px;box-shadow:0 1px 3px rgba(0,0,0,.25);pointer-events:none}
 
-.toast{position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:6;margin:auto;max-width:420px;padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--surface);font-size:15px;text-align:center}
+.toast{position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:6;margin:auto;max-width:420px;padding:12px 16px;border-radius:12px;background:var(--white);color:var(--charcoal);font-size:15px;text-align:center}
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (prefers-reduced-motion:reduce){.key{transition:none}}

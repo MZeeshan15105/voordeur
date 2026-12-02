@@ -24,7 +24,7 @@ const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 function setNight(n) {
   night = n; body.toggleAttribute('data-night', n);
   $('modeKey').innerHTML = n ? SUN : MOON;
-  document.querySelector('meta[name=theme-color]').content = n ? '#16202B' : '#FFFFFF';
+  document.querySelector('meta[name=theme-color]').content = '#2B2A28';
   if (map.isStyleLoaded()) applyColours(map, n ? THEME.night : THEME.day);
 }
 $('modeKey').onclick = () => setNight(!night);
