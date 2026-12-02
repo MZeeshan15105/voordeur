@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612021904';
-import { buildStyle, applyColours } from './style.js?v=2612021904';
-import * as D from './door.js?v=2612021904';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021904';
+import { THEME } from './theme.js?v=2612021907';
+import { buildStyle, applyColours } from './style.js?v=2612021907';
+import * as D from './door.js?v=2612021907';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021907';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -81,13 +81,23 @@ $('q').addEventListener('input', () => {
     try {
       const list = await D.suggest(v);
       $('results').innerHTML = list.length ? '' : '<li>Address not found. Check the number.</li>';
-      list.forEach(r => { const li = document.createElement('li'); li.textContent = r.label; li.dataset.id = r.id; li.onclick = () => openSearch(r.id); $('results').appendChild(li); });
+      list.forEach(r => { // real buttons: phones always register a tap on them
+        const li = document.createElement('li'), bt = document.createElement('button');
+        bt.type = 'button'; bt.className = 'res'; bt.textContent = r.label; bt.dataset.id = r.id;
+        li.appendChild(bt); $('results').appendChild(li);
+      });
       sizes();
     } catch (e) { toast('Offline. Search needs internet.'); }
   }, 250);
 });
 $('q').addEventListener('focus', () => { body.classList.add('searching'); });
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const f = $('results').querySelector('li[data-id]'); if (f) f.click(); } });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const f = $('results').querySelector('button.res'); if (f) pick(f); } });
+// pick a result on touch start, before the keyboard closes and moves the list
+let picking = false;
+function pick(bt) { if (picking) return; picking = true; setTimeout(() => picking = false, 1500); openSearch(bt.dataset.id); }
+$('results').addEventListener('pointerdown', e => { const bt = e.target.closest('button.res'); if (!bt) return; e.preventDefault(); bt.classList.add('on'); });
+$('results').addEventListener('pointerup', e => { const bt = e.target.closest('button.res'); if (bt) pick(bt); });
+$('results').addEventListener('click', e => { const bt = e.target.closest('button.res'); if (bt) pick(bt); });
 function closeSearch() { body.classList.remove('searching'); $('q').blur(); }
 $('closeSearch').onclick = () => { closeSearch(); $('q').value = ''; $('results').innerHTML = ''; };
 async function openSearch(id) {
