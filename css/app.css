@@ -106,3 +106,13 @@ body:not([data-moment="start"]):not([data-moment="preview"]) .fab.sound{top:calc
 .toast{position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:6;margin:auto;max-width:420px;padding:12px 16px;border-radius:12px;background:var(--white);color:var(--charcoal);font-size:15px;text-align:center}
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (prefers-reduced-motion:reduce){.key{transition:none}}
+
+/* search opens as a panel at the top, so the phone keyboard never hides the results */
+.searchrow{display:flex;align-items:center;gap:10px}
+.searchrow .search{flex:1;min-width:0}
+.close{display:none;border:0;background:none;color:var(--orange);font-weight:600;font-size:16px;padding:8px 2px;cursor:pointer}
+body.searching .close{display:block}
+body.searching .sheet{top:0;bottom:auto;border-radius:0 0 20px 20px;padding-top:calc(env(safe-area-inset-top,0px) + 12px);max-height:100dvh}
+body.searching .sheet .grip,body.searching .link,body.searching .credit{display:none}
+body.searching .results{max-height:calc(100dvh - 140px)}
+body.searching .fab{display:none}

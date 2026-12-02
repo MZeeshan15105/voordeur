@@ -17,7 +17,7 @@ export function buildStyle(c) {
         minzoom: 17, maxzoom: 17,
         attribution: 'BGT © PDOK'
       },
-      buildings: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '3DBAG © TU Delft / 3DGI' },
+      buildings: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 16, tolerance: 0.5, buffer: 32, attribution: '3DBAG © TU Delft / 3DGI' },
       dest: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       route: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
     },
@@ -62,9 +62,9 @@ export function buildStyle(c) {
       { id: 'bgt-wall', type: 'line', source: 'bgt', 'source-layer': 'scheiding', paint: { 'line-color': c.wall, 'line-width': 1.5 } },
 
       // Buildings: real 3DBAG heights
-      { id: 'bld', type: 'fill-extrusion', source: 'buildings', minzoom: 14,
+      { id: 'bld', type: 'fill-extrusion', source: 'buildings', minzoom: 14.5,
         paint: { 'fill-extrusion-color': c.building, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.6, 1], 'fill-extrusion-vertical-gradient': true } },
+          'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15, 1], 'fill-extrusion-vertical-gradient': true } },
       // Destination building, split so the delivery floor shows as a green band
       { id: 'dest', type: 'fill-extrusion', source: 'dest', filter: ['==', ['get', 'part'], 'body'],
         paint: { 'fill-extrusion-color': c.dest, 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-vertical-gradient': true } },

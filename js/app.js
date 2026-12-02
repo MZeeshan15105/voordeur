@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612021856';
-import { buildStyle, applyColours } from './style.js?v=2612021856';
-import * as D from './door.js?v=2612021856';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021856';
+import { THEME } from './theme.js?v=2612021904';
+import { buildStyle, applyColours } from './style.js?v=2612021904';
+import * as D from './door.js?v=2612021904';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021904';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -19,7 +19,8 @@ if (new URLSearchParams(location.search).get('mode') === 'day') night = false;
 
 const map = new maplibregl.Map({
   container: 'map', style: buildStyle(night ? THEME.night : THEME.day), center: GRONINGEN, zoom: 14.6,
-  pitch: 0, maxPitch: 70, attributionControl: false, fadeDuration: 0
+  pitch: 0, maxPitch: 70, attributionControl: false, fadeDuration: 0,
+  pixelRatio: Math.min(window.devicePixelRatio || 1, 2) // 3x screens draw 2x: much smoother, still sharp
 });
 map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap · PDOK · 3DBAG' }), 'bottom-left');
 window.__map = map;
@@ -37,12 +38,17 @@ $('modeKey').onclick = () => setNight(!night);
 setNight(night);
 
 /* ---------- buildings: load the 1 km squares in view ---------- */
+let shownCells = '';
 async function refreshBuildings() {
-  if (map.getZoom() < 13.8) return;
+  if (map.getZoom() < 14.5) return;
   const keys = await D.buildingCells(map.getBounds());
-  if (keys) map.getSource('buildings').setData({ type: 'FeatureCollection', features: D.featuresFor(keys) });
+  if (!keys) return;
+  const id = keys.slice().sort().join(',');
+  if (id === shownCells) return; // same squares as now: nothing to redo
+  shownCells = id;
+  map.getSource('buildings').setData({ type: 'FeatureCollection', features: D.featuresFor(keys) });
 }
-map.on('load', () => { applyColours(map, night ? THEME.night : THEME.day); map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.22, position: [1.2, 200, 35] }); refreshBuildings(); });
+map.on('load', () => { document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); applyColours(map, night ? THEME.night : THEME.day); map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.22, position: [1.2, 200, 35] }); refreshBuildings(); });
 map.on('moveend', refreshBuildings);
 
 /* ---------- helpers ---------- */
@@ -75,12 +81,21 @@ $('q').addEventListener('input', () => {
     try {
       const list = await D.suggest(v);
       $('results').innerHTML = list.length ? '' : '<li>Address not found. Check the number.</li>';
-      list.forEach(r => { const li = document.createElement('li'); li.textContent = r.label; li.onclick = () => openSearch(r.id); $('results').appendChild(li); });
+      list.forEach(r => { const li = document.createElement('li'); li.textContent = r.label; li.dataset.id = r.id; li.onclick = () => openSearch(r.id); $('results').appendChild(li); });
       sizes();
     } catch (e) { toast('Offline. Search needs internet.'); }
   }, 250);
 });
+$('q').addEventListener('focus', () => { body.classList.add('searching'); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const f = $('results').querySelector('li[data-id]'); if (f) f.click(); } });
+function closeSearch() { body.classList.remove('searching'); $('q').blur(); }
+$('closeSearch').onclick = () => { closeSearch(); $('q').value = ''; $('results').innerHTML = ''; };
 async function openSearch(id) {
+  closeSearch(); $('results').innerHTML = ''; toast('Finding the door…', 8000);
+  try { await openSearchInner(id); $('toast').hidden = true; }
+  catch (e) { console.error(e); toast('Could not load this address. Check your internet and try again.'); }
+}
+async function openSearchInner(id) {
   const drop = await D.lookup(id);
   let from = gpsFix ? { label: 'Your position', point: gpsFix } : null;
   if (!from) { const r = await D.suggest(EXAMPLE.pickup); from = { ...(await D.lookup(r[0].id)), label: EXAMPLE.pickup + ' (example pickup)' }; }
@@ -126,7 +141,7 @@ async function prepare(pickup, drop, note) {
   await D.buildingCells(b);
   const parts = D.partsAt(drop.point);
   // show the area first so the map has the street lines of this address loaded
-  map.fitBounds(b, { padding: pad(), duration: 0, maxZoom: 16 }); await new Promise(res => map.once('idle', res));
+  map.fitBounds(b, { padding: pad(), duration: 0, maxZoom: 16 }); await new Promise(res => { map.once('idle', res); setTimeout(res, 2500); });
   const streetLines = map.querySourceFeatures('ofm', { sourceLayer: 'transportation_name', filter: ['==', ['get', 'name'], drop.street] })
     .flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
   let door = D.findDoor(drop, parts, r.line, streetLines);
@@ -221,6 +236,7 @@ $('start').onclick = () => {
 $('end').onclick = () => { ride = null; reset(); };
 function tick(now) {
   if (!ride) return;
+  if (!ride.gps && now - (ride.drawn || 0) < 30) { requestAnimationFrame(tick); return; } ride.drawn = now;
   const dt = Math.min(0.1, (now - ride.last) / 1000); ride.last = now;
   let p, brg, newFix = false;
   if (!ride.gps) {
