@@ -1,0 +1,164 @@
+// Address, buildings, route and door logic. Every answer is real data or marked "likely".
+
+const PDOK_SUGGEST = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/suggest';
+const PDOK_LOOKUP = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup';
+const BAG_VBO = 'https://api.pdok.nl/kadaster/bag/ogc/v2/collections/verblijfsobject/items';
+const OSRM = 'https://routing.openstreetmap.de/routed-bike/route/v1/driving/';
+
+/* ---------- small geometry helpers (metres around a point) ---------- */
+const R = 6378137;
+export function toLocal(lng, lat, o) { // metres east/north of o
+  return [ (lng - o[0]) * Math.PI / 180 * R * Math.cos(o[1] * Math.PI / 180), (lat - o[1]) * Math.PI / 180 * R ];
+}
+export function toLngLat(x, y, o) {
+  return [ o[0] + x / (R * Math.cos(o[1] * Math.PI / 180)) * 180 / Math.PI, o[1] + y / R * 180 / Math.PI ];
+}
+export function dist(a, b) { const o = a; const p = toLocal(b[0], b[1], o); return Math.hypot(p[0], p[1]); }
+export function bearing(a, b) {
+  const t = Math.PI / 180, y = Math.sin((b[0] - a[0]) * t) * Math.cos(b[1] * t),
+    x = Math.cos(a[1] * t) * Math.sin(b[1] * t) - Math.sin(a[1] * t) * Math.cos(b[1] * t) * Math.cos((b[0] - a[0]) * t);
+  return (Math.atan2(y, x) / t + 360) % 360;
+}
+function pointInRing(p, ring) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi + 1e-15) + xi) c = !c;
+  }
+  return c;
+}
+function polysOf(g) { return g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []; }
+
+/* ---------- Dutch RD coordinates, used to find our 1 km building files ---------- */
+export function wgs2rd(lat, lon) {
+  const dp = 0.36 * (lat - 52.15517440), dl = 0.36 * (lon - 5.38720621);
+  const Rr = [[0,1,190094.945],[1,1,-11832.228],[2,1,-114.221],[0,3,-32.391],[1,0,-0.705],[3,1,-2.340],[1,3,-0.608],[0,2,-0.008],[2,3,0.148]];
+  const Ss = [[1,0,309056.544],[0,2,3638.893],[2,0,73.077],[1,2,-157.984],[3,0,59.788],[0,1,0.433],[2,2,-6.439],[1,1,-0.032],[0,4,0.092],[1,4,-0.054]];
+  let x = 155000, y = 463000;
+  for (const [p, q, v] of Rr) x += v * dp ** p * dl ** q;
+  for (const [p, q, v] of Ss) y += v * dp ** p * dl ** q;
+  return [x, y];
+}
+
+/* ---------- buildings: load the 1 km squares we need ---------- */
+let INDEX = null; const CELLS = new Map();
+export async function buildingCells(bounds) {
+  if (!INDEX) INDEX = await (await fetch('data/buildings/index.json')).json();
+  const [ox, oy] = INDEX.origin_rd, s = INDEX.cell_m, n = INDEX.grid;
+  const a = wgs2rd(bounds.getSouth(), bounds.getWest()), b = wgs2rd(bounds.getNorth(), bounds.getEast());
+  const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - ox) / s)), i1 = Math.min(n - 1, Math.floor((Math.max(a[0], b[0]) - ox) / s));
+  const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - oy) / s)), j1 = Math.min(n - 1, Math.floor((Math.max(a[1], b[1]) - oy) / s));
+  const want = [];
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) want.push(`${i}_${j}`);
+  if (want.length > 12) return null; // too far out: keep what we have
+  await Promise.all(want.filter(k => !CELLS.has(k)).map(async k => {
+    CELLS.set(k, []);
+    try { CELLS.set(k, (await (await fetch(`data/buildings/${k}.json`)).json()).features); } catch (e) { CELLS.delete(k); }
+  }));
+  return want;
+}
+export function featuresFor(keys) { return keys.flatMap(k => CELLS.get(k) || []); }
+export function partsAt(lngLat) { // every 3DBAG part of the building under a point
+  for (const feats of CELLS.values()) {
+    const hit = feats.find(f => polysOf(f.geometry).some(p => pointInRing(lngLat, p[0])));
+    if (hit) return feats.filter(f => f.properties.id === hit.properties.id);
+  }
+  return [];
+}
+
+/* ---------- address search ---------- */
+export async function suggest(q) {
+  const u = `${PDOK_SUGGEST}?q=${encodeURIComponent(q + ' Groningen')}&fq=type:adres&rows=6`;
+  const j = await (await fetch(u)).json();
+  return (j.response?.docs || []).map(d => ({ id: d.id, label: d.weergavenaam }));
+}
+export async function lookup(id) {
+  const j = await (await fetch(`${PDOK_LOOKUP}?id=${encodeURIComponent(id)}`)).json();
+  const d = j.response.docs[0];
+  const [lng, lat] = d.centroide_ll.match(/[-\d.]+/g).map(Number);
+  return { street: d.straatnaam, number: d.huisnummer, letter: d.huisletter || '', addition: d.huisnummertoevoeging || '',
+    postcode: d.postcode, label: d.weergavenaam.split(',')[0], point: [lng, lat] };
+}
+
+/* ---------- bells: every flat behind the same front door (BAG) ---------- */
+export async function bells(addr) {
+  const [x, y] = addr.point, d = 0.0006;
+  const u = `${BAG_VBO}?f=json&limit=200&bbox=${x - d},${y - d},${x + d},${y + d}`;
+  try {
+    const j = await (await fetch(u)).json();
+    const list = (j.features || []).map(f => f.properties)
+      .filter(p => p.openbare_ruimte_naam === addr.street && p.huisnummer === addr.number)
+      .map(p => `${p.huisnummer}${p.huisletter || ''}${p.toevoeging ? '-' + p.toevoeging : ''}`);
+    return [...new Set(list)].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+  } catch (e) { return []; }
+}
+
+/* ---------- floor: confirmed sources first, otherwise "likely" ---------- */
+export function floorGuess(addr, note) {
+  const t = `${note || ''}`.toLowerCase();
+  const m = t.match(/(\d)\s*(e|ste|de|st|nd|rd|th)?\s*(verdieping|hoog|floor)/) || t.match(/(eerste|tweede|derde|vierde|first|second|third|fourth)\s*(verdieping|floor|etage)/);
+  const words = { eerste: 1, tweede: 2, derde: 3, vierde: 4, first: 1, second: 2, third: 3, fourth: 4 };
+  if (m) return { floor: words[m[1]] ?? Number(m[1]), sure: true, from: 'note' };
+  const a = `${addr.addition}`.toLowerCase();
+  const roman = { i: 1, ii: 2, iii: 3, iv: 4 };
+  if (/^\d+\s*-?\s*hoog$/.test(a)) return { floor: parseInt(a), sure: false, from: 'address' };
+  if (roman[a]) return { floor: roman[a], sure: false, from: 'address' };
+  if (addr.letter && !addr.addition) return { floor: 1, sure: false, from: 'pattern' }; // 11a above 11
+  return null;
+}
+
+/* ---------- route ---------- */
+export async function route(from, to) {
+  const u = `${OSRM}${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true`;
+  const j = await (await fetch(u)).json();
+  if (!j.routes?.length) throw new Error('no route');
+  const r = j.routes[0];
+  return { line: r.geometry.coordinates, dist: r.distance, time: r.duration,
+    steps: r.legs[0].steps.map(s => ({ type: s.maneuver.type, mod: s.maneuver.modifier || '', name: s.name, at: s.maneuver.location, dist: s.distance })) };
+}
+
+/* ---------- door: front wall facing the address street, nearest the address point ---------- */
+export function findDoor(addr, parts, routeLine) {
+  if (!parts.length) return null;
+  const o = addr.point, end = routeLine[routeLine.length - 1];
+  const P = toLocal(o[0], o[1], o), E = toLocal(end[0], end[1], o);
+  let best = null;
+  for (const f of parts) for (const poly of polysOf(f.geometry)) {
+    const ring = poly[0].map(c => toLocal(c[0], c[1], o));
+    for (let i = 0; i < ring.length - 1; i++) {
+      const a = ring[i], b = ring[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+      if (L < 2.5) continue;
+      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const score = Math.hypot(mid[0] - E[0], mid[1] - E[1]); // wall closest to where the route ends on the street
+      if (!best || score < best.score) best = { a, b, L, score };
+    }
+  }
+  const { a, b, L } = best, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+  let t = (P[0] - a[0]) * ux + (P[1] - a[1]) * uy; t = Math.max(1.2, Math.min(L - 1.2, t));
+  const door = [a[0] + ux * t, a[1] + uy * t];
+  let nx = -uy, ny = ux; if ((E[0] - door[0]) * nx + (E[1] - door[1]) * ny < 0) { nx = -nx; ny = -ny; }
+  const facing = (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360; // compass direction the front wall faces
+  return { door: toLngLat(door[0], door[1], o), step: toLngLat(door[0] + nx * 1.2, door[1] + ny * 1.2, o), facing, sure: false };
+}
+
+// Door left or right of travel, from the last stretch of route
+export function sideOf(routeLine, door) {
+  const n = routeLine.length, a = routeLine[Math.max(0, n - 4)], b = routeLine[n - 1], o = b;
+  const A = toLocal(a[0], a[1], o), D = toLocal(door[0], door[1], o);
+  const cross = (0 - A[0]) * (D[1] - 0) - (0 - A[1]) * (D[0] - 0);
+  return cross < 0 ? 'right' : 'left';
+}
+
+// Destination building split into: below the floor, the floor (green), above it
+export function destFeatures(parts, floor) {
+  const out = [];
+  for (const f of parts) {
+    const h = f.properties.h, fl = f.properties.fl || Math.max(1, Math.round(h / 3));
+    const fh = Math.max(2.6, Math.min(3.8, h / fl));
+    const add = (base, top, part) => { if (top - base > 0.05) out.push({ type: 'Feature', geometry: f.geometry, properties: { base, top, part } }); };
+    if (floor == null || floor * fh >= h) { add(0, h, 'body'); continue; }
+    const b0 = floor * fh, b1 = Math.min(h, b0 + fh);
+    add(0, b0, 'body'); add(b0 + 0.05, b1 - 0.05, 'floor'); add(b1, h, 'body');
+  }
+  return out;
+}

@@ -1,0 +1,243 @@
+import { THEME } from './theme.js';
+import { buildStyle, applyColours } from './style.js';
+import * as D from './door.js';
+
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+const GRONINGEN = [6.5665, 53.2194];
+const EXAMPLE = { pickup: 'Poelestraat 15', drop: 'Nieuwe Boteringestraat 11a-1', note: 'Bell 11a-1, first floor' };
+
+let night = matchMedia('(prefers-color-scheme: dark)').matches;
+if (new URLSearchParams(location.search).get('mode') === 'night') night = true;
+if (new URLSearchParams(location.search).get('mode') === 'day') night = false;
+
+const map = new maplibregl.Map({
+  container: 'map', style: buildStyle(night ? THEME.night : THEME.day), center: GRONINGEN, zoom: 14.6,
+  pitch: 0, maxPitch: 70, attributionControl: false, fadeDuration: 0
+});
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap · PDOK · 3DBAG' }), 'bottom-left');
+window.__map = map;
+
+/* ---------- day / night ---------- */
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+function setNight(n) {
+  night = n; body.toggleAttribute('data-night', n);
+  $('modeKey').innerHTML = n ? SUN : MOON;
+  document.querySelector('meta[name=theme-color]').content = n ? '#16202B' : '#FFFFFF';
+  if (map.isStyleLoaded()) applyColours(map, n ? THEME.night : THEME.day);
+}
+$('modeKey').onclick = () => setNight(!night);
+setNight(night);
+
+/* ---------- buildings: load the 1 km squares in view ---------- */
+async function refreshBuildings() {
+  if (map.getZoom() < 13.8) return;
+  const keys = await D.buildingCells(map.getBounds());
+  if (keys) map.getSource('buildings').setData({ type: 'FeatureCollection', features: D.featuresFor(keys) });
+}
+map.on('load', () => { applyColours(map, night ? THEME.night : THEME.day); map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.22, position: [1.2, 200, 35] }); refreshBuildings(); });
+map.on('moveend', refreshBuildings);
+
+/* ---------- helpers ---------- */
+function moment(m) { body.dataset.moment = m; $('banner').hidden = !['ride', 'arrive', 'done'].includes(m); requestAnimationFrame(sizes); }
+function sizes() { document.documentElement.style.setProperty('--sheetH', $('sheet').offsetHeight + 'px'); }
+function toast(t, ms = 2600) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms); }
+function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+const round = (m) => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m >= 100 ? Math.round(m / 10) * 10 + ' m' : Math.max(5, Math.round(m / 5) * 5) + ' m';
+function pad() {
+  const top = $('banner').hidden ? 16 : $('banner').offsetHeight + 16;
+  return { top, bottom: $('sheet').offsetHeight + 16, left: 56, right: 56 };
+}
+
+/* ---------- icons ---------- */
+const IC = {
+  straight: '<svg viewBox="0 0 44 44"><path d="M22 6l10 11h-7v21h-6V17h-7z" fill="currentColor"/></svg>',
+  right: '<svg viewBox="0 0 44 44"><path d="M12 38V23c0-5 4-9 9-9h8V8l11 10-11 10v-6h-8c-1 0-2 1-2 2v14z" fill="currentColor"/></svg>',
+  left: '<svg viewBox="0 0 44 44"><path d="M32 38V23c0-5-4-9-9-9h-8V8L4 18l11 10v-6h8c1 0 2 1 2 2v14z" fill="currentColor"/></svg>',
+  'slight right': '<svg viewBox="0 0 44 44"><path d="M15 38V24c0-3 1-5 3-7l7-7-4-4h13v13l-4-4-7 7c-1 1-2 2-2 4v12z" fill="currentColor"/></svg>',
+  'slight left': '<svg viewBox="0 0 44 44"><path d="M29 38V24c0-3-1-5-3-7l-7-7 4-4H10v13l4-4 7 7c1 1 2 2 2 4v12z" fill="currentColor"/></svg>',
+  door: '<svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"><path d="M12 39V7h20v32"/><path d="M6 39h32"/><circle cx="26" cy="23" r="1.8" fill="currentColor" stroke="none"/></svg>'
+};
+IC['sharp right'] = IC.right; IC['sharp left'] = IC.left; IC.uturn = IC.left;
+
+/* ---------- markers ---------- */
+const puckEl = document.createElement('div'); puckEl.className = 'puck';
+puckEl.innerHTML = '<div class="disc"><svg viewBox="0 0 24 24"><path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/></svg></div>';
+const puck = new maplibregl.Marker({ element: puckEl, rotationAlignment: 'map', pitchAlignment: 'map' });
+function pinEl(cls, html) { const e = document.createElement('div'); e.className = 'pin ' + cls; e.innerHTML = `<div class="head">${html}</div><div class="stem"></div><div class="foot"></div>`; return e; }
+let pickMk = null, doorMk = null, plateMk = null;
+
+/* ---------- search ---------- */
+let qT;
+$('q').addEventListener('input', () => {
+  clearTimeout(qT); const v = $('q').value.trim();
+  if (v.length < 3) { $('results').innerHTML = ''; return; }
+  qT = setTimeout(async () => {
+    try {
+      const list = await D.suggest(v);
+      $('results').innerHTML = list.length ? '' : '<li>Address not found. Check the number.</li>';
+      list.forEach(r => { const li = document.createElement('li'); li.textContent = r.label; li.onclick = () => openSearch(r.id); $('results').appendChild(li); });
+      sizes();
+    } catch (e) { toast('Offline. Search needs internet.'); }
+  }, 250);
+});
+async function openSearch(id) {
+  const drop = await D.lookup(id);
+  let from = gpsFix ? { label: 'Your position', point: gpsFix } : null;
+  if (!from) { const r = await D.suggest(EXAMPLE.pickup); from = { ...(await D.lookup(r[0].id)), label: EXAMPLE.pickup + ' (example pickup)' }; }
+  await prepare(from, drop, '');
+}
+$('example').onclick = async () => {
+  try {
+    const [p, d] = await Promise.all([D.suggest(EXAMPLE.pickup), D.suggest(EXAMPLE.drop)]);
+    const [pickup, drop] = await Promise.all([D.lookup(p[0].id), D.lookup(d[0].id)]);
+    await prepare(pickup, drop, EXAMPLE.note);
+  } catch (e) { console.error(e); toast('Could not load the example. Check your internet.'); }
+};
+
+/* ---------- order ---------- */
+let O = null; // current order
+async function prepare(pickup, drop, note) {
+  let r;
+  try { r = await D.route(pickup.point, drop.point); }
+  catch (e) { r = { line: [pickup.point, drop.point], dist: D.dist(pickup.point, drop.point), time: 0, steps: [] }; toast('No route. Showing straight line.'); }
+  // load buildings round the address so the door finder can see the house
+  const b = new maplibregl.LngLatBounds(drop.point, drop.point); b.extend([drop.point[0] - .002, drop.point[1] - .0015]); b.extend([drop.point[0] + .002, drop.point[1] + .0015]);
+  await D.buildingCells(b);
+  const parts = D.partsAt(drop.point);
+  const door = D.findDoor(drop, parts, r.line);
+  const side = door ? D.sideOf(r.line, door.door) : null;
+  const floor = D.floorGuess(drop, note);
+  const bells = await D.bells(drop);
+  // cumulative distances along the route
+  const cum = [0]; for (let i = 1; i < r.line.length; i++) cum.push(cum[i - 1] + D.dist(r.line[i - 1], r.line[i]));
+  const steps = r.steps.map(s => { let bi = 0, bd = 1e9; r.line.forEach((p, i) => { const d = D.dist(p, s.at); if (d < bd) { bd = d; bi = i; } }); return { ...s, s: cum[bi] }; });
+  O = { pickup, drop, note, r, cum, steps, door, side, floor, bells, parts };
+
+  map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.line } });
+  map.getSource('dest').setData({ type: 'FeatureCollection', features: D.destFeatures(parts, floor ? floor.floor : null) });
+  map.setFilter('bld', parts.length ? ['!=', ['get', 'id'], parts[0].properties.id] : null); // the house is drawn by the dest layers
+  pickMk && pickMk.remove(); doorMk && doorMk.remove(); plateMk && plateMk.remove();
+  pickMk = new maplibregl.Marker({ element: pinEl('pick', 'Pickup'), anchor: 'bottom' }).setLngLat(pickup.point).addTo(map);
+  const doorAt = door ? door.step : drop.point;
+  doorMk = new maplibregl.Marker({ element: pinEl(door && door.sure ? '' : 'likely', IC.door.replace('viewBox="0 0 44 44"', 'viewBox="0 0 44 44" width="18" height="18"') + `${drop.number}${drop.letter}${drop.addition ? '-' + drop.addition : ''}`), anchor: 'bottom' }).setLngLat(doorAt).addTo(map);
+  if (door) { const pl = document.createElement('div'); pl.className = 'plate'; pl.textContent = drop.number; plateMk = new maplibregl.Marker({ element: pl, anchor: 'left', offset: [34, -22] }).setLngLat(door.door).addTo(map); }
+
+  $('pickName').textContent = pickup.label; $('dropName').textContent = drop.label;
+  $('tripMeta').textContent = `${round(r.dist)} · ${Math.max(1, Math.round(r.time / 60))} min by bike`;
+  fillArrive();
+  moment('preview');
+  const fb = new maplibregl.LngLatBounds(r.line[0], r.line[0]); r.line.forEach(p => fb.extend(p));
+  map.fitBounds(fb, { padding: pad(), pitch: 30, bearing: 0, duration: 900, maxZoom: 16.5 });
+}
+function fillArrive() {
+  const d = O.drop, unit = `${d.number}${d.letter}${d.addition ? '-' + d.addition : ''}`;
+  $('arrAddr').textContent = d.label;
+  $('fSide').textContent = O.side ? (O.side === 'right' ? 'Right' : 'Left') : '—';
+  $('fSide').classList.toggle('likely', !!O.door && !O.door.sure);
+  $('fFloor').textContent = O.floor ? String(O.floor.floor) : '—';
+  $('fFloor').classList.toggle('likely', !!O.floor && !O.floor.sure);
+  $('fBell').textContent = unit;
+  const bb = $('bellboard');
+  if (O.bells.length > 1) { bb.hidden = false; bb.innerHTML = O.bells.map(b => `<span class="${b === unit ? 'on' : ''}">${b}</span>`).join(''); } else bb.hidden = true;
+  $('rideTo').textContent = d.label;
+}
+$('cancel').onclick = () => { reset(); };
+function reset() {
+  ride = null; O = null; puck.remove(); [pickMk, doorMk, plateMk].forEach(m => m && m.remove());
+  map.getSource('route').setData({ type: 'FeatureCollection', features: [] }); map.getSource('dest').setData({ type: 'FeatureCollection', features: [] }); map.setFilter('bld', null);
+  moment('start'); map.easeTo({ center: GRONINGEN, zoom: 14.6, pitch: 0, bearing: 0, duration: 900 });
+}
+
+/* ---------- riding ---------- */
+let ride = null, follow = true, followT;
+function at(s) { // point and direction at distance s along the route
+  const { line, cum } = O.r ? { line: O.r.line, cum: O.cum } : {};
+  let i = cum.findIndex(c => c > s); if (i < 1) i = s <= 0 ? 1 : line.length - 1;
+  const a = line[i - 1], b = line[i], seg = cum[i] - cum[i - 1] || 1, t = Math.min(1, Math.max(0, (s - cum[i - 1]) / seg));
+  return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], brg: D.bearing(a, b) };
+}
+function banner(s) {
+  const left = O.cum[O.cum.length - 1] - s;
+  if (left <= 60) return setBanner('door', O.side ? `Door on your ${O.side}` : 'Arriving', '');
+  const next = O.steps.find(st => st.s > s + 3 && st.type !== 'depart');
+  if (!next || next.type === 'arrive') return setBanner('straight', round(left), `Stop at ${O.drop.number}`);
+  const kind = next.mod && IC[next.mod] ? next.mod : 'straight';
+  const name = next.name || (O.steps.find(st => st.s > next.s && st.name) || {}).name || '';
+  setBanner(kind, round(next.s - s), name);
+  const d = next.s - s; if (d < 40 && ride && ride.warned !== next.s) { ride.warned = next.s; buzz(kind.includes('left') ? [60, 80, 60] : [220]); }
+}
+function setBanner(icon, big, small) { $('turnIcon').innerHTML = IC[icon] || IC.straight; $('bBig').textContent = big; $('bSmall').textContent = small; }
+
+$('start').onclick = () => {
+  moment('ride'); follow = true; puck.setLngLat(O.r.line[0]).addTo(map);
+  const useGps = gpsFix && D.dist(gpsFix, O.r.line[0]) < 300;
+  ride = { s: 0, gps: useGps, last: performance.now(), arrived: false };
+  if (!useGps) toast('Demo ride: you are not on this route now');
+  requestAnimationFrame(tick);
+};
+$('end').onclick = () => { ride = null; reset(); };
+function tick(now) {
+  if (!ride) return;
+  const dt = Math.min(0.1, (now - ride.last) / 1000); ride.last = now;
+  if (!ride.gps && !ride.freeze) ride.s += dt * 11; // demo speed, about 40 km/h so the demo is short
+  else if (gpsFix) { // snap GPS to the route
+    let bi = 0, bd = 1e9; O.r.line.forEach((p, i) => { const d = D.dist(p, gpsFix); if (d < bd) { bd = d; bi = i; } }); ride.s = O.cum[bi];
+    if (bd > 25 && !ride.rerouting) { ride.rerouting = true; toast('New route'); D.route(gpsFix, O.drop.point).then(r => { O.r = r; ride.rerouting = false; }).catch(() => ride.rerouting = false); }
+  }
+  const total = O.cum[O.cum.length - 1];
+  const { p, brg } = at(Math.min(ride.s, total));
+  puck.setLngLat(p); puck.setRotation(brg);
+  banner(ride.s);
+  if (total - ride.s <= 60 && !ride.arrived) { ride.arrived = true; arrive(); }
+  if (ride.s >= total) { ride = null; return; }
+  if (follow && !ride.arrived) {
+    ride.brg = ride.brg == null ? brg : ride.brg + (((brg - ride.brg + 540) % 360) - 180) * 0.08;
+    const H = innerHeight, P = pad();
+    map.jumpTo({ center: p, bearing: ride.brg, pitch: 48, zoom: 17.4, padding: { ...P, top: Math.round(H * 0.40) } });
+  }
+  requestAnimationFrame(tick);
+}
+function arrive() {
+  moment('arrive'); buzz([300]);
+  // look along the street (never across it, where the opposite houses block the view), turned a little toward the door
+  const L = O.r.line, n = L.length, along = D.bearing(L[Math.max(0, n - 5)], L[n - 1]);
+  const look = (along + (O.side === 'left' ? -35 : 35) + 360) % 360, tgt = O.door ? O.door.door : O.drop.point;
+  map.easeTo({ center: tgt, bearing: look, pitch: 58, zoom: 18.9, padding: pad(), duration: 1400 });
+}
+map.on('dragstart', () => { if (body.dataset.moment === 'ride') { follow = false; $('recentre').hidden = false; clearTimeout(followT); followT = setTimeout(() => { follow = true; $('recentre').hidden = true; }, 8000); } });
+$('recentre').onclick = () => { follow = true; $('recentre').hidden = true; };
+
+/* ---------- slide to confirm ---------- */
+(function slide() {
+  const el = $('slideDone'), th = el.querySelector('.thumb'); let x0 = null, max = 0;
+  th.addEventListener('pointerdown', e => { x0 = e.clientX; max = el.clientWidth - th.offsetWidth - 8; th.setPointerCapture(e.pointerId); });
+  th.addEventListener('pointermove', e => { if (x0 == null) return; const dx = Math.max(0, Math.min(max, e.clientX - x0)); th.style.transform = `translateX(${dx}px)`; });
+  th.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; th.style.transition = 'transform .2s'; th.style.transform = '';
+    setTimeout(() => th.style.transition = '', 220); if (dx > max * 0.8) { buzz([40]); delivered(); } });
+})();
+function delivered() { moment('done'); setBanner('door', 'Delivered', ''); }
+$('pinYes').onclick = () => { toast('Thanks. Door saved for this address.'); setTimeout(reset, 1200); };
+$('movePin').onclick = () => {
+  toast('Tap the map where the door is'); map.once('click', e => {
+    const p = [e.lngLat.lng, e.lngLat.lat]; doorMk.setLngLat(p); plateMk && plateMk.setLngLat(p);
+    try { const k = 'door:' + O.drop.label; localStorage.setItem(k, JSON.stringify(p)); } catch (err) {}
+    toast('Door moved. Saved on this phone.'); setTimeout(reset, 1400);
+  });
+};
+
+/* ---------- GPS ---------- */
+let gpsFix = null;
+if ('geolocation' in navigator && location.protocol === 'https:') {
+  navigator.geolocation.watchPosition(pos => { gpsFix = [pos.coords.longitude, pos.coords.latitude]; },
+    () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
+}
+try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+
+moment('start');
+addEventListener('resize', sizes);
+// test hooks
+window.__voordeur = { example: () => $('example').click(), start: () => $('start').click(), get order() { return O; },
+  // test only: freeze the demo ride at a distance along the route
+  rideAt: (s) => { $('start').click(); ride.gps = false; ride.s = s; ride.freeze = true; } };

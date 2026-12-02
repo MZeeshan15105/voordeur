@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<title>Voordeur</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-moment="start">
+<div id="map" aria-label="Map of Groningen"></div>
+
+<header class="banner" id="banner" hidden>
+  <div class="turn" id="turnIcon" aria-hidden="true"></div>
+  <div class="tx"><div class="big" id="bBig"></div><div class="small" id="bSmall"></div></div>
+</header>
+
+<button class="fab" id="recentre" hidden aria-label="Back to my position">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l7 17-7-4-7 4z"/></svg>
+</button>
+<button class="fab mode" id="modeKey" aria-label="Switch day and night"></button>
+
+<section class="sheet" id="sheet">
+  <div class="grip" aria-hidden="true"></div>
+
+  <!-- 1. start -->
+  <div class="m m-start">
+    <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="q" type="search" placeholder="Address in Groningen" autocomplete="off" enterkeyhint="search"></label>
+    <ul class="results" id="results"></ul>
+    <button class="link" id="example">Try the example order</button>
+  </div>
+
+  <!-- 2. order loaded -->
+  <div class="m m-preview">
+    <ol class="stops">
+      <li class="pick"><span class="pt"></span><span id="pickName">Pickup</span></li>
+      <li class="drop"><span class="pt"></span><span id="dropName"></span></li>
+    </ol>
+    <div class="meta" id="tripMeta"></div>
+    <div class="keys"><button class="key" id="cancel">Back</button><button class="key go" id="start">Start</button></div>
+  </div>
+
+  <!-- 3/5. riding -->
+  <div class="m m-ride">
+    <div class="rideline"><span id="rideTo"></span><span class="eta" id="rideEta"></span></div>
+    <div class="keys"><button class="key" id="end">End</button></div>
+  </div>
+
+  <!-- 6. arriving / at the door -->
+  <div class="m m-arrive">
+    <div class="addr" id="arrAddr"></div>
+    <div class="facts">
+      <div class="fact"><span class="k">Door</span><span class="v" id="fSide"></span></div>
+      <div class="fact"><span class="k">Floor</span><span class="v" id="fFloor"></span></div>
+      <div class="fact"><span class="k">Bell</span><span class="v" id="fBell"></span></div>
+    </div>
+    <div class="bellboard" id="bellboard" hidden></div>
+    <div class="slide" id="slideDone"><div class="thumb"></div><span>Slide when delivered</span></div>
+  </div>
+
+  <!-- 7. delivered -->
+  <div class="m m-done">
+    <div class="addr">Was the door here?</div>
+    <div class="keys"><button class="key" id="movePin">Move pin</button><button class="key go" id="pinYes">Yes</button></div>
+  </div>
+
+  <div class="credit" id="credit">Example order · map data PDOK, 3DBAG, OpenStreetMap</div>
+</section>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
