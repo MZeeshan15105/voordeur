@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612021530';
-import { buildStyle, applyColours } from './style.js?v=2612021530';
-import * as D from './door.js?v=2612021530';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021530';
+import { THEME } from './theme.js?v=2612021945';
+import { buildStyle, applyColours } from './style.js?v=2612021945';
+import * as D from './door.js?v=2612021945';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021945';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -173,7 +173,8 @@ async function prepare(pickup, drop, note) {
   if (map.getLayer('poi')) map.setLayoutProperty('poi', 'visibility', 'none'); // no shop icons while delivering
 
   $('pickName').textContent = pickup.label; $('dropName').textContent = drop.label;
-  $('tripMeta').textContent = `${round(r.dist)} · ${Math.max(1, Math.round(r.time / 60))} min · ${r.engine === 'shortest' ? 'shortest route' : 'fastest route'}`;
+  $('tripMeta').textContent = `${round(r.dist)} · ${Math.max(1, Math.round(r.time / 60))} min · shortest bike route`;
+  if (r.walk && r.walk.length) toast('Part of this route is stairs or a footpath. Walk your bike there.', 5000);
   if (r.banned && r.banned.length) toast(`No bikes on ${r.banned.join(', ')} right now. Walk your bike there.`, 5000);
   fillArrive();
   moment('preview');
