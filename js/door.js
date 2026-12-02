@@ -117,28 +117,54 @@ export async function route(from, to) {
     steps: r.legs[0].steps.map(s => ({ type: s.maneuver.type, mod: s.maneuver.modifier || '', name: s.name, at: s.maneuver.location, dist: s.distance })) };
 }
 
-/* ---------- door: front wall facing the address street, nearest the address point ---------- */
-export function findDoor(addr, parts, routeLine) {
+/* ---------- door ----------
+   1. a door riders confirmed (handled in app.js)
+   2. the wall that faces the street named in the address (corner houses, back doors)
+   3. fallback: the wall nearest the end of the route
+   The door sits on that wall at the point nearest the address point. */
+export function findDoor(addr, parts, routeLine, streetLines = []) {
   if (!parts.length) return null;
   const o = addr.point, end = routeLine[routeLine.length - 1];
   const P = toLocal(o[0], o[1], o), E = toLocal(end[0], end[1], o);
+  const streets = streetLines.map(l => l.map(c => toLocal(c[0], c[1], o)));
+  const nearestOnStreets = (m) => {
+    let best = null;
+    for (const l of streets) for (let i = 0; i < l.length - 1; i++) {
+      const a = l[i], b = l[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / L2));
+      const q = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(m[0] - q[0], m[1] - q[1]);
+      if (!best || d < best.d) best = { q, d };
+    }
+    return best;
+  };
   let best = null;
   for (const f of parts) for (const poly of polysOf(f.geometry)) {
     const ring = poly[0].map(c => toLocal(c[0], c[1], o));
+    const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length, cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
     for (let i = 0; i < ring.length - 1; i++) {
       const a = ring[i], b = ring[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
       if (L < 2.5) continue;
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const score = Math.hypot(mid[0] - E[0], mid[1] - E[1]); // wall closest to where the route ends on the street
-      if (!best || score < best.score) best = { a, b, L, score };
+      let nx = -dy / L, ny = dx / L; if ((mid[0] - cx) * nx + (mid[1] - cy) * ny < 0) { nx = -nx; ny = -ny; } // points out of the building
+      const st = nearestOnStreets(mid);
+      let score;
+      if (st) {
+        const facing = (st.q[0] - mid[0]) * nx + (st.q[1] - mid[1]) * ny; // > 0: wall looks at the address street
+        if (facing <= 0) continue;
+        score = st.d + 0.3 * Math.hypot(mid[0] - P[0], mid[1] - P[1]);
+      } else {
+        const facing = (E[0] - mid[0]) * nx + (E[1] - mid[1]) * ny; if (facing <= 0) continue;
+        score = Math.hypot(mid[0] - E[0], mid[1] - E[1]);
+      }
+      if (!best || score < best.score) best = { a, b, L, nx, ny, score, byStreet: !!st };
     }
   }
-  const { a, b, L } = best, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+  if (!best) return null;
+  const { a, b, L, nx, ny } = best, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
   let t = (P[0] - a[0]) * ux + (P[1] - a[1]) * uy; t = Math.max(1.2, Math.min(L - 1.2, t));
   const door = [a[0] + ux * t, a[1] + uy * t];
-  let nx = -uy, ny = ux; if ((E[0] - door[0]) * nx + (E[1] - door[1]) * ny < 0) { nx = -nx; ny = -ny; }
-  const facing = (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360; // compass direction the front wall faces
-  return { door: toLngLat(door[0], door[1], o), step: toLngLat(door[0] + nx * 1.2, door[1] + ny * 1.2, o), facing, sure: false };
+  const facing = (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360;
+  return { door: toLngLat(door[0], door[1], o), step: toLngLat(door[0] + nx * 1.2, door[1] + ny * 1.2, o), facing, sure: false, byStreet: best.byStreet };
 }
 
 // Door left or right of travel, from the last stretch of route

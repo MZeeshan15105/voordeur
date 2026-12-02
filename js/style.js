@@ -84,9 +84,9 @@ export function buildStyle(c) {
           'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': c.poi, 'text-halo-color': c.labelHalo, 'text-halo-width': 1.2 } },
       { id: 'street-names', type: 'symbol', source: 'ofm', 'source-layer': 'transportation_name', minzoom: 14,
-        layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': NOTO_B,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 18, 14], 'text-max-angle': 30, 'symbol-spacing': 320 },
-        paint: { 'text-color': c.label, 'text-halo-color': c.labelHalo, 'text-halo-width': 1.6 } }
+        layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': NOTO,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 18, 12.5], 'text-max-angle': 30, 'symbol-spacing': 420, 'text-letter-spacing': 0.02 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.labelHalo, 'text-halo-width': 1.4 } }
     ]
   };
 }

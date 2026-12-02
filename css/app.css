@@ -4,7 +4,7 @@
   --ink:#FFFFFF; --ink2:#B9B6B0; --surface:var(--charcoal); --line:#45433F; --soft:var(--card);
   --route:#FE8000; --drop:#2E9E5B; --pick:#FE8000;
   --sheetShadow:0 -6px 18px rgba(0,0,0,.25);
-  --font:"Rubik",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;
+  --font:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif; --num:"Montserrat","Plus Jakarta Sans",sans-serif;
   color-scheme:dark;
 }
 body[data-night]{ --drop:#3CC47A; }
@@ -20,7 +20,7 @@ button{font:inherit;color:inherit}
   background:var(--surface);border-bottom:1px solid var(--line)}
 .turn{width:44px;height:44px;flex:none;color:var(--orange)}
 .turn svg{width:44px;height:44px}
-.big{font-size:30px;font-weight:800;white-space:nowrap;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big{font-family:var(--num);font-size:30px;font-weight:800;white-space:nowrap;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .small{font-size:19px;font-weight:500;margin-top:4px;line-height:1.15}
 .small:empty{display:none}
 body[data-moment="arrive"] .turn,body[data-moment="done"] .turn{color:var(--drop)}
@@ -59,9 +59,7 @@ body[data-moment="ride"] .credit,body[data-moment="arrive"] .credit{display:none
 .fact .k{display:block;font-size:12px;color:var(--ink2)}
 .fact .v{display:block;font-size:17px;font-weight:600;margin-top:2px}
 .fact .v.likely::after{content:" likely";font-size:12px;font-weight:500;color:var(--ink2)}
-.bellboard{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:12px}
-.bellboard span{font-size:13px;text-align:center;padding:6px 0;border-radius:6px;background:var(--soft);color:var(--ink2);font-variant-numeric:tabular-nums}
-.bellboard span.on{background:var(--orange);color:var(--charcoal);font-weight:700}
+.bellnote{font-size:14px;color:var(--ink2);margin-top:10px}
 
 /* keys: Scoober style (white pill for the main action, dark grey for the rest) */
 .keys{display:flex;gap:10px;margin-top:16px}
@@ -84,7 +82,7 @@ body[data-moment="ride"] .credit,body[data-moment="arrive"] .credit{display:none
   box-shadow:0 4px 10px rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer}
 .fab svg{width:22px;height:22px}
 .fab.mode{top:calc(env(safe-area-inset-top,0px) + 16px)}
-body:not([data-moment="start"]):not([data-moment="preview"]) .fab.mode{top:calc(env(safe-area-inset-top,0px) + 96px)}
+body:not([data-moment="start"]):not([data-moment="preview"]) .fab.mode{top:calc(var(--bannerH,96px) + 12px)}
 #recentre{bottom:var(--sheetH,200px);margin-bottom:12px}
 
 /* map markers */
@@ -93,14 +91,15 @@ body:not([data-moment="start"]):not([data-moment="preview"]) .fab.mode{top:calc(
 .puck .disc{position:absolute;inset:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);display:grid;place-items:center}
 .puck svg{width:22px;height:22px;color:var(--charcoal)}
 .pin{display:flex;flex-direction:column;align-items:center;pointer-events:none}
-.pin .head{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-radius:10px;background:var(--drop);color:#fff;font-weight:700;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap}
-.pin .head svg{width:18px;height:18px}
-.pin .stem{width:2px;height:16px;background:var(--drop)}
-.pin .foot{width:10px;height:10px;border-radius:50%;background:var(--drop);box-shadow:0 0 0 4px rgba(30,142,78,.25)}
-.pin.pick .head{background:var(--pick)} .pin.pick .stem,.pin.pick .foot{background:var(--pick)}
-.pin.likely .head{background:var(--surface);color:var(--drop);box-shadow:inset 0 0 0 2px var(--drop),0 2px 6px rgba(0,0,0,.2)}
-.plate{padding:3px 9px;border-radius:4px;background:#FBFAF6;color:#1D3557;border:2px solid #1D3557;font-weight:800;font-size:16px;box-shadow:0 1px 3px rgba(0,0,0,.25);pointer-events:none}
-
+.pin .stem{width:2px;height:14px;background:var(--drop)}
+.pin .foot{width:12px;height:12px;border-radius:50%;background:var(--drop);box-shadow:0 0 0 5px rgba(46,158,91,.28)}
+.pin.likely .foot{background:var(--white);border:3px solid var(--drop)}
+/* house number tile, like the white tiles on Dutch brick walls */
+.tile{min-width:40px;padding:4px 8px 3px;background:#F7F6F2;border:1px solid #D9D6CE;border-radius:2px;color:#151515;
+  font-family:var(--num);font-weight:500;font-size:22px;line-height:1.1;text-align:center;letter-spacing:.01em;
+  box-shadow:0 1px 0 rgba(0,0,0,.08),0 3px 8px rgba(0,0,0,.28)}
+.pin.pick .stem{background:var(--orange)} .pin.pick .foot{background:var(--orange);box-shadow:0 0 0 5px rgba(254,128,0,.25)}
+.pin.pick .label{padding:5px 10px;border-radius:14px;background:var(--orange);color:var(--charcoal);font-weight:700;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .toast{position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:6;margin:auto;max-width:420px;padding:12px 16px;border-radius:12px;background:var(--white);color:var(--charcoal);font-size:15px;text-align:center}
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (prefers-reduced-motion:reduce){.key{transition:none}}

@@ -41,7 +41,7 @@ map.on('moveend', refreshBuildings);
 
 /* ---------- helpers ---------- */
 function moment(m) { body.dataset.moment = m; $('banner').hidden = !['ride', 'arrive', 'done'].includes(m); requestAnimationFrame(sizes); }
-function sizes() { document.documentElement.style.setProperty('--sheetH', $('sheet').offsetHeight + 'px'); }
+function sizes() { document.documentElement.style.setProperty('--sheetH', $('sheet').offsetHeight + 'px'); document.documentElement.style.setProperty('--bannerH', ($('banner').hidden ? 0 : $('banner').offsetHeight) + 'px'); }
 function toast(t, ms = 2600) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms); }
 function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
 const round = (m) => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m >= 100 ? Math.round(m / 10) * 10 + ' m' : Math.max(5, Math.round(m / 5) * 5) + ' m';
@@ -65,8 +65,8 @@ IC['sharp right'] = IC.right; IC['sharp left'] = IC.left; IC.uturn = IC.left;
 const puckEl = document.createElement('div'); puckEl.className = 'puck';
 puckEl.innerHTML = '<div class="disc"><svg viewBox="0 0 24 24"><path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/></svg></div>';
 const puck = new maplibregl.Marker({ element: puckEl, rotationAlignment: 'map', pitchAlignment: 'map' });
-function pinEl(cls, html) { const e = document.createElement('div'); e.className = 'pin ' + cls; e.innerHTML = `<div class="head">${html}</div><div class="stem"></div><div class="foot"></div>`; return e; }
-let pickMk = null, doorMk = null, plateMk = null;
+function pinEl(cls, html) { const e = document.createElement('div'); e.className = 'pin ' + cls; e.innerHTML = `${html}<div class="stem"></div><div class="foot"></div>`; return e; }
+let pickMk = null, doorMk = null;
 
 /* ---------- search ---------- */
 let qT;
@@ -106,7 +106,12 @@ async function prepare(pickup, drop, note) {
   const b = new maplibregl.LngLatBounds(drop.point, drop.point); b.extend([drop.point[0] - .002, drop.point[1] - .0015]); b.extend([drop.point[0] + .002, drop.point[1] + .0015]);
   await D.buildingCells(b);
   const parts = D.partsAt(drop.point);
-  const door = D.findDoor(drop, parts, r.line);
+  // show the area first so the map has the street lines of this address loaded
+  map.fitBounds(b, { padding: pad(), duration: 0, maxZoom: 16 }); await new Promise(res => map.once('idle', res));
+  const streetLines = map.querySourceFeatures('ofm', { sourceLayer: 'transportation_name', filter: ['==', ['get', 'name'], drop.street] })
+    .flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+  let door = D.findDoor(drop, parts, r.line, streetLines);
+  try { const saved = JSON.parse(localStorage.getItem('door:' + drop.label) || 'null'); if (saved) door = { ...(door || {}), door: saved, step: saved, sure: true, facing: door ? door.facing : 0 }; } catch (e) {}
   const side = door ? D.sideOf(r.line, door.door) : null;
   const floor = D.floorGuess(drop, note);
   const bells = await D.bells(drop);
@@ -118,11 +123,12 @@ async function prepare(pickup, drop, note) {
   map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.line } });
   map.getSource('dest').setData({ type: 'FeatureCollection', features: D.destFeatures(parts, floor ? floor.floor : null) });
   map.setFilter('bld', parts.length ? ['!=', ['get', 'id'], parts[0].properties.id] : null); // the house is drawn by the dest layers
-  pickMk && pickMk.remove(); doorMk && doorMk.remove(); plateMk && plateMk.remove();
-  pickMk = new maplibregl.Marker({ element: pinEl('pick', 'Pickup'), anchor: 'bottom' }).setLngLat(pickup.point).addTo(map);
+  pickMk && pickMk.remove(); doorMk && doorMk.remove();
+  pickMk = new maplibregl.Marker({ element: pinEl('pick', '<div class="label">Pickup</div>'), anchor: 'bottom' }).setLngLat(pickup.point).addTo(map);
   const doorAt = door ? door.step : drop.point;
-  doorMk = new maplibregl.Marker({ element: pinEl(door && door.sure ? '' : 'likely', IC.door.replace('viewBox="0 0 44 44"', 'viewBox="0 0 44 44" width="18" height="18"') + `${drop.number}${drop.letter}${drop.addition ? '-' + drop.addition : ''}`), anchor: 'bottom' }).setLngLat(doorAt).addTo(map);
-  if (door) { const pl = document.createElement('div'); pl.className = 'plate'; pl.textContent = drop.number; plateMk = new maplibregl.Marker({ element: pl, anchor: 'left', offset: [34, -22] }).setLngLat(door.door).addTo(map); }
+  // one marker: the house number tile as it hangs on Dutch walls, on a green stem down to the door
+  doorMk = new maplibregl.Marker({ element: pinEl(door && door.sure ? '' : 'likely', `<div class="tile">${drop.number}${drop.letter}</div>`), anchor: 'bottom' }).setLngLat(doorAt).addTo(map);
+  if (map.getLayer('poi')) map.setLayoutProperty('poi', 'visibility', 'none'); // no shop icons while delivering
 
   $('pickName').textContent = pickup.label; $('dropName').textContent = drop.label;
   $('tripMeta').textContent = `${round(r.dist)} · ${Math.max(1, Math.round(r.time / 60))} min by bike`;
@@ -139,14 +145,15 @@ function fillArrive() {
   $('fFloor').textContent = O.floor ? String(O.floor.floor) : '—';
   $('fFloor').classList.toggle('likely', !!O.floor && !O.floor.sure);
   $('fBell').textContent = unit;
-  const bb = $('bellboard');
-  if (O.bells.length > 1) { bb.hidden = false; bb.innerHTML = O.bells.map(b => `<span class="${b === unit ? 'on' : ''}">${b}</span>`).join(''); } else bb.hidden = true;
+  const bn = $('bellnote');
+  bn.hidden = O.bells.length < 2; bn.textContent = `${O.bells.length} bells at this front door`;
   $('rideTo').textContent = d.label;
 }
 $('cancel').onclick = () => { reset(); };
 function reset() {
-  ride = null; O = null; puck.remove(); [pickMk, doorMk, plateMk].forEach(m => m && m.remove());
+  ride = null; O = null; puck.remove(); [pickMk, doorMk].forEach(m => m && m.remove());
   map.getSource('route').setData({ type: 'FeatureCollection', features: [] }); map.getSource('dest').setData({ type: 'FeatureCollection', features: [] }); map.setFilter('bld', null);
+  if (map.getLayer('poi')) map.setLayoutProperty('poi', 'visibility', 'visible');
   moment('start'); map.easeTo({ center: GRONINGEN, zoom: 14.6, pitch: 0, bearing: 0, duration: 900 });
 }
 
@@ -171,7 +178,7 @@ function banner(s) {
 function setBanner(icon, big, small) { $('turnIcon').innerHTML = IC[icon] || IC.straight; $('bBig').textContent = big; $('bSmall').textContent = small; }
 
 $('start').onclick = () => {
-  moment('ride'); follow = true; puck.setLngLat(O.r.line[0]).addTo(map);
+  moment('ride'); follow = true; puck.setLngLat(O.r.line[0]).addTo(map); pickMk && pickMk.remove(); // picked up
   const useGps = gpsFix && D.dist(gpsFix, O.r.line[0]) < 300;
   ride = { s: 0, gps: useGps, last: performance.now(), arrived: false };
   if (!useGps) toast('Demo ride: you are not on this route now');
@@ -221,7 +228,7 @@ function delivered() { moment('done'); setBanner('door', 'Delivered', ''); }
 $('pinYes').onclick = () => { toast('Thanks. Door saved for this address.'); setTimeout(reset, 1200); };
 $('movePin').onclick = () => {
   toast('Tap the map where the door is'); map.once('click', e => {
-    const p = [e.lngLat.lng, e.lngLat.lat]; doorMk.setLngLat(p); plateMk && plateMk.setLngLat(p);
+    const p = [e.lngLat.lng, e.lngLat.lat]; doorMk.setLngLat(p);
     try { const k = 'door:' + O.drop.label; localStorage.setItem(k, JSON.stringify(p)); } catch (err) {}
     toast('Door moved. Saved on this phone.'); setTimeout(reset, 1400);
   });
