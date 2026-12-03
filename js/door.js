@@ -205,15 +205,19 @@ async function valhalla(from, to, mode) {
 // footpath or path, except car-free squares where bikes are allowed. First and last 30 m are ignored.
 async function walkParts(shape, mode) {
   const j = await post('/trace_attributes', { encoded_polyline: shape, costing: 'bicycle', shape_match: 'edge_walk',
-    filters: { attributes: ['edge.names', 'edge.use', 'edge.length'], action: 'include' } });
-  const es = j.edges || [], total = es.reduce((a, e) => a + e.length * 1000, 0), bad = [];
+    filters: { attributes: ['edge.names', 'edge.use', 'edge.length', 'edge.begin_shape_index', 'edge.end_shape_index'], action: 'include' } });
+  const pts = decode6(shape), es = j.edges || [], total = es.reduce((a, e) => a + e.length * 1000, 0), bad = [];
   let at = 0;
   for (const e of es) {
     const len = e.length * 1000, name = (e.names || [])[0] || '';
     const mid = at > 30 && at + len < total - 30; at += len;
     if (!mid) continue;
     if (e.use === 'steps') bad.push('stairs');
-    else if (mode === 'shortest' && ['footway', 'path', 'pedestrian', 'sidewalk'].includes(e.use) && !BIKE_OK.includes(name)) bad.push(name || 'footpath');
+    else if (mode === 'shortest' && ['footway', 'path', 'pedestrian', 'sidewalk'].includes(e.use) && !BIKE_OK.includes(name)) {
+      const seg = pts.slice(e.begin_shape_index ?? 0, (e.end_shape_index ?? 0) + 1);
+      if (seg.length && seg.every(inCentre)) continue; // old-town pedestrian street: couriers ride it
+      bad.push(name || 'footpath');
+    }
   }
   return bad;
 }
