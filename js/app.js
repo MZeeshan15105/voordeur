@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031745';
-import { buildStyle, applyColours } from './style.js?v=2612031745';
-import * as D from './door.js?v=2612031745';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031745';
+import { THEME } from './theme.js?v=2612031800';
+import { buildStyle, applyColours } from './style.js?v=2612031800';
+import * as D from './door.js?v=2612031800';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031800';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -111,7 +111,7 @@ async function openRestaurant(p) {
   try {
     // the pin on the map says where the shop is; the address text on it is often wrong, so go by the pin
     let bag = null; try { bag = await D.addressAt(p.point, p.street); } catch (e) {}
-    const rest = { ...(bag || { street: p.street, number: p.housenumber, letter: '', addition: '' }), label: p.name, restaurant: true,
+    const rest = { ...(bag || { street: p.street, number: p.housenumber, letter: '', addition: '' }), label: p.name, restaurant: true, pid: p.id,
       point: p.point, alt: bag ? bag.point : null };
     let from = gpsFix ? { label: 'Your position', point: gpsFix } : null;
     if (!from) { const r = await D.suggest(EXAMPLE.pickup); from = { ...(await D.lookup(r[0].id)), label: EXAMPLE.pickup + ' (example start)' }; }
@@ -228,7 +228,7 @@ async function prepare(pickup, drop, note) {
   pickMk = new maplibregl.Marker({ element: pinEl('pick', `<div class="label">${drop.restaurant ? 'Start' : 'Pickup'}</div>`), anchor: 'bottom' }).setLngLat(pickup.point).addTo(map);
   const doorAt = door ? door.step : drop.point;
   // one marker: the house number tile as it hangs on Dutch walls, on a green stem down to the door
-  doorMk = new maplibregl.Marker({ element: pinEl(door && door.sure ? '' : 'likely', `<div class="tile">${drop.number}${drop.letter}</div>`), anchor: 'bottom' }).setLngLat(doorAt).addTo(map);
+  doorMk = new maplibregl.Marker({ element: pinEl(door && door.sure ? '' : 'likely', drop.restaurant ? boardHtml(drop) : `<div class="tile">${drop.number}${drop.letter}</div>`), anchor: 'bottom' }).setLngLat(doorAt).addTo(map);
   if (map.getLayer('poi')) map.setLayoutProperty('poi', 'visibility', 'none'); // no shop icons while delivering
 
   $('pickName').textContent = pickup.label; $('dropName').textContent = drop.label;
@@ -246,6 +246,12 @@ async function prepare(pickup, drop, note) {
   moment('preview');
   const fb = new maplibregl.LngLatBounds(r.line[0], r.line[0]); r.line.forEach(p => fb.extend(p));
   map.fitBounds(fb, { padding: pad(), pitch: 30, bearing: 0, duration: 900, maxZoom: 16.5 });
+}
+// Restaurant board: a fascia sign over the door. If logos/<id>.png exists (supplied by the platform) it shows the logo, else the name.
+function boardHtml(d) {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const logo = d.pid ? `<img src="logos/${esc(d.pid)}.png" alt="" onload="this.parentNode.classList.add('hasLogo')" onerror="this.remove()">` : '';
+  return `<div class="board">${logo}<span class="bname">${esc(d.label)}</span><span class="bnum">${esc(d.number || '')}${esc(d.letter || '')}</span></div>`;
 }
 function fillArrive() {
   $('slideDone').querySelector('span').textContent = O.drop.restaurant ? 'Slide when picked up' : 'Slide when delivered';
