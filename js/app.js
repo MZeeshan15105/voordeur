@@ -11,7 +11,7 @@ function stub(id) { // an element an older cached page does not have: make it, s
 }
 const body = document.body;
 const GRONINGEN = [6.5665, 53.2194];
-const ARRIVE_M = 30; // Groningen houses are 5 to 8 m wide: 60 m was often three doors early
+const ARRIVE_M = 60; // spec: the arrival view starts at 60 m, so the rider sees the door before stopping
 const EXAMPLE = { pickup: 'Poelestraat 15', drop: 'Nieuwe Boteringestraat 11a-1', note: 'Bell 11a-1, first floor' };
 
 let night = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -297,7 +297,7 @@ function at(s) { // point and direction at distance s along the route
 }
 function banner(s) {
   const left = O.cum[O.cum.length - 1] - s;
-  if (left <= 60) {
+  if (left <= ARRIVE_M) {
     setBanner('door', O.side ? `Door on your ${O.side}` : 'Arriving', O.drop.restaurant ? O.drop.label : `Ring ${unitOf(O.drop)}`);
     if (ride && !ride.saidDoor) { ride.saidDoor = true; say(`${O.side ? 'The door is on your ' + O.side : 'You are arriving'}. ${O.drop.restaurant ? O.drop.label : 'Ring ' + unitOf(O.drop).replace('-', ' ')}.`); }
     return;
@@ -362,7 +362,7 @@ function tick(now) {
   const total = O.cum[O.cum.length - 1];
   puck.setLngLat(p); puck.setRotation(brg);
   banner(Math.min(ride.s, total));
-  if (total - ride.s <= ARRIVE_M && !ride.arrived) { ride.arrived = true; arrive(); } // the door preview starts at 60 m, the close-up at 30 m
+  if (total - ride.s <= ARRIVE_M && !ride.arrived) { ride.arrived = true; arrive(); }
   if (!ride.gps && ride.s >= total) { ride = null; return; }
   if (follow && !ride.arrived) {
     ride.brg = ride.brg == null ? brg : ride.brg + (((brg - ride.brg + 540) % 360) - 180) * (ride.gps ? 0.25 : 0.08);

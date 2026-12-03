@@ -78,14 +78,19 @@ export function buildStyle(c) {
         paint: { 'line-color': c.route, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 4, 17, 9, 20, 20] } },
 
       // Labels
+      // House numbers on every building, like the white tiles on Dutch walls; only when zoomed in to the street
+      { id: 'house-numbers', type: 'symbol', source: 'ofm', 'source-layer': 'housenumber', minzoom: 17.5,
+        layout: { 'text-field': ['get', 'housenumber'], 'text-font': NOTO_B, 'text-size': ['interpolate', ['linear'], ['zoom'], 17.5, 11, 19, 14],
+          'text-padding': 2, 'text-allow-overlap': false },
+        paint: { 'text-color': c.houseNo, 'text-halo-color': c.labelHalo, 'text-halo-width': 1.5 } },
       { id: 'poi', type: 'symbol', source: 'ofm', 'source-layer': 'poi', minzoom: 16.5,
         filter: ['in', ['get', 'class'], ['literal', ['restaurant', 'fast_food', 'cafe', 'bar', 'shop', 'grocery', 'bakery']]],
-        layout: { 'icon-image': ['concat', ['get', 'class'], '_11'], 'text-field': ['get', 'name'], 'text-font': NOTO, 'text-size': 11,
+        layout: { 'icon-image': ['concat', ['get', 'class'], '_11'], 'text-field': ['get', 'name'], 'text-font': NOTO, 'text-size': 13,
           'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': c.poi, 'text-halo-color': c.labelHalo, 'text-halo-width': 1.2 } },
       { id: 'street-names', type: 'symbol', source: 'ofm', 'source-layer': 'transportation_name', minzoom: 14,
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': NOTO,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 18, 12.5], 'text-max-angle': 30, 'symbol-spacing': 420, 'text-letter-spacing': 0.02 },
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 12, 17, 15, 19, 17], 'text-max-angle': 30, 'symbol-spacing': 420, 'text-letter-spacing': 0.02 },
         paint: { 'text-color': c.label, 'text-halo-color': c.labelHalo, 'text-halo-width': 1.4 } }
     ]
   };
@@ -104,6 +109,7 @@ export function applyColours(map, c) {
   set('bgt-bump', 'fill-color', c.bump); set('bgt-kerb', 'line-color', c.kerb); set('bgt-bridge', 'fill-color', c.bridge); set('bgt-wall', 'line-color', c.wall);
   set('route-case', 'line-color', c.routeCase); set('route', 'line-color', c.route);
   set('bld', 'fill-extrusion-color', c.building); set('dest', 'fill-extrusion-color', c.dest); set('dest-floor', 'fill-extrusion-color', c.destFloor);
-  ['poi', 'street-names'].forEach(id => set(id, 'text-halo-color', c.labelHalo));
+  ['poi', 'street-names', 'house-numbers'].forEach(id => set(id, 'text-halo-color', c.labelHalo));
+  set('house-numbers', 'text-color', c.houseNo);
   set('poi', 'text-color', c.poi); set('street-names', 'text-color', c.label);
 }

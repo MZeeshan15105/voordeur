@@ -7,9 +7,9 @@ export const THEME = {
     road: '#FFFFFF', roadEdge: '#D5D9DE', brick: '#F6F3EE',
     cycle: '#F2B8AA', foot: '#F3F1ED', kerb: '#D9D5CE', parking: '#EDEAE4', bump: '#E2DED7',
     bridge: '#F1EFEB', wall: '#CFCAC2',
-    building: '#F4F1EC', buildingTop: '#E3DED6',
+    building: '#D9D3C9', buildingTop: '#E3DED6', // walls clearly darker than the ground (was #F4F1EC)
     dest: '#C9E8D4', destFloor: '#1E8E4E', destEdge: '#1E8E4E',
-    houseNo: '#7A838C', label: '#33404C', labelHalo: '#FFFFFF', poi: '#6B747D',
+    houseNo: '#5B636B', label: '#33404C', labelHalo: '#FFFFFF', poi: '#6B747D',
     route: '#FE8000', routeCase: '#FFFFFF', routeDone: '#AFC6E6',
     pickup: '#FE8000', drop: '#2E9E5B'
   },
