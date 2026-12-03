@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031540';
-import { buildStyle, applyColours } from './style.js?v=2612031540';
-import * as D from './door.js?v=2612031540';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031540';
+import { THEME } from './theme.js?v=2612031610';
+import { buildStyle, applyColours } from './style.js?v=2612031610';
+import * as D from './door.js?v=2612031610';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031610';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -104,15 +104,17 @@ function pick(bt) {
     const p = placeById[bt.dataset.id]; if (!p) return;
     pendingPickup = { label: p.name, point: p.point };
     $('pendingName').textContent = 'Pickup: ' + p.name; $('pending').hidden = false;
-    $('q').value = ''; $('results').innerHTML = ''; $('q').placeholder = 'Customer address'; $('q').focus(); sizes(); return;
+    $('q').value = ''; $('results').innerHTML = ''; $('q').placeholder = 'Customer address'; $('q').focus(); setTimeout(() => $('q').focus(), 60); sizes(); return;
   }
   openSearch(bt.dataset.id);
 }
 function clearPending() { pendingPickup = null; $('pending').hidden = true; $('q').placeholder = 'Restaurant or address'; sizes(); }
 $('pendingX').onclick = clearPending;
 $('results').addEventListener('pointerdown', e => { const bt = e.target.closest('button.res'); if (!bt) return; e.preventDefault(); bt.classList.add('on'); });
-$('results').addEventListener('pointerup', e => { const bt = e.target.closest('button.res'); if (bt) pick(bt); });
+$('results').addEventListener('pointerup', e => { const bt = e.target.closest('button.res'); if (bt && !bt.dataset.place) pick(bt); });
+// a restaurant is picked on click, so the phone keyboard stays open for the customer address
 $('results').addEventListener('click', e => { const bt = e.target.closest('button.res'); if (bt) pick(bt); });
+$('pending').addEventListener('click', e => { if (e.target.id !== 'pendingX') $('q').focus(); });
 function closeSearch() { body.classList.remove('searching'); $('q').blur(); }
 $('closeSearch').onclick = () => { closeSearch(); clearPending(); $('q').value = ''; $('results').innerHTML = ''; };
 async function openSearch(id) {
