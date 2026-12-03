@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612032020';
-import { buildStyle, applyColours } from './style.js?v=2612032020';
-import * as D from './door.js?v=2612032020';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612032020';
+import { THEME } from './theme.js?v=2612032050';
+import { buildStyle, applyColours } from './style.js?v=2612032050';
+import * as D from './door.js?v=2612032050';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612032050';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -222,7 +222,7 @@ async function prepare(pickup, drop, note) {
     }
     if (best && best.d < 90) target = best.p; }
   let r;
-  try { r = await D.route(pickup.point, target); }
+  try { r = await D.routeToStreet(pickup.point, target, streetLines); }
   catch (e) { r = { line: [pickup.point, drop.point], dist: D.dist(pickup.point, drop.point), time: 0, steps: [] }; toast('No route. Showing straight line.'); }
   let door = D.findDoor(drop, parts, r.line, streetLines);
   try { const saved = JSON.parse(localStorage.getItem('door:' + drop.label) || 'null'); if (saved) door = { ...(door || {}), door: saved, step: saved, sure: true, facing: door ? door.facing : 0 }; } catch (e) {}
@@ -230,7 +230,7 @@ async function prepare(pickup, drop, note) {
   const floor = D.floorGuess(drop, note);
   const bells = await D.bells(drop);
   const { cum, steps } = routeData(r);
-  O = { pickup, drop, note, r, cum, steps, door, side, floor, bells, parts };
+  O = { pickup, drop, note, r, cum, steps, door, side, floor, bells, parts, sl: streetLines.length };
   body.classList.toggle('rest', !!drop.restaurant);
 
   map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.line } });
@@ -249,7 +249,7 @@ async function prepare(pickup, drop, note) {
     let el = document.getElementById('dbg'); if (!el) { el = document.createElement('pre'); el.id = 'dbg';
       el.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9;margin:0;max-height:45vh;overflow:auto;padding:10px;border-radius:10px;background:rgba(0,0,0,.85);color:#fff;font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap';
       el.onclick = () => el.remove(); document.body.appendChild(el); }
-    el.textContent = 'Tap to close\nfrom ' + pickup.point.map(v => v.toFixed(5)) + '\nto ' + drop.point.map(v => v.toFixed(5)) + '\n\n' + r.candidates.map(c =>
+    el.textContent = 'Tap to close\nbuild ' + (new URL(import.meta.url).searchParams.get('v') || '?') + ' | street lines ' + O.sl + ' | door ' + (O.door ? (O.door.byStreet ? 'by street' : 'by route end') : 'none') + '\nfrom ' + pickup.point.map(v => v.toFixed(5)) + '\nto ' + drop.point.map(v => v.toFixed(5)) + '\n\n' + r.candidates.map(c =>
       `${c.picked ? 'PICKED' : 'dropped'} ${c.engine} ${c.dist} m${c.walk.length ? '\n  walk: ' + c.walk.join(', ') : ''}${c.banned.length ? '\n  banned now: ' + c.banned.join(', ') : ''}\n  ${c.via}`).join('\n\n');
   }
   if (r.walk && r.walk.length) toast('Part of this route is stairs or a footpath. Walk your bike there.', 5000);

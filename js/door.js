@@ -254,28 +254,6 @@ async function osrm(from, to) {
         && !BIKE_OK.includes(s.name) && !((s.geometry?.coordinates || []).length && s.geometry.coordinates.every(inCentre)))
         .map(s => s.name || 'footpath') }; });
 }
-// Engines will not put a bike on a pedestrian street (Herestraat, Grote Markt), so they end the ride in the nearest alley.
-// Inside the old town the last stretch is therefore routed like a walker would (stairs very costly), at riding speed.
-async function oldTown(pick, to) {
-  if (!inCentre(to)) return pick;
-  const L = pick.line; let k = -1; for (let i = 0; i < L.length; i++) if (!inCentre(L[i])) k = i;
-  if (k >= L.length - 1) return pick;
-  const entry = L[k + 1];
-  const j = await post('/route', { locations: [{ lat: entry[1], lon: entry[0] }, { lat: to[1], lon: to[0] }], costing: 'pedestrian',
-    costing_options: { pedestrian: { step_penalty: 900, walking_speed: 15, use_hills: 0 } }, units: 'kilometers', language: 'en-US' });
-  if (!j.trip) return pick;
-  const leg = j.trip.legs[0], pl = decode6(leg.shape), pd = j.trip.summary.length * 1000;
-  if (pd > Math.max(60, dist(entry, to) * 2.5)) return pick; // a silly detour: keep the bike route
-  const cum = [0]; for (let i = 1; i < L.length; i++) cum.push(cum[i - 1] + dist(L[i - 1], L[i]));
-  const nearestIdx = (p) => { let bi = 0, bd = 1e9; L.forEach((q, i) => { const e = dist(q, p); if (e < bd) { bd = e; bi = i; } }); return bi; };
-  const head = pick.steps.filter(s => nearestIdx(s.at) <= k && s.type !== 'arrive');
-  const tailSteps = leg.maneuvers.map((m, n) => { const [type, mod] = n === 0 ? ['continue', 'straight'] : (VT[m.type] || ['turn', 'straight']);
-    return { type, mod, exit: m.roundabout_exit_count, name: (m.street_names || [])[0] || '', at: pl[m.begin_shape_index], dist: m.length * 1000 }; });
-  const headDist = cum[k];
-  const tailNames = leg.maneuvers.map(m => (m.street_names || [])[0]).filter(Boolean);
-  return { engine: 'old town', line: L.slice(0, k + 1).concat(pl), dist: headDist + pd, time: pick.time * (headDist / (pick.dist || 1)) + j.trip.summary.time,
-    steps: head.concat(tailSteps), names: pick.names.slice(0, Math.max(1, pick.names.length - 2)).concat(tailNames), walk: [], tail: 'entered the old town, then ' + tailNames.join(' > ') };
-}
 export async function route(from, to) {
   const got = await Promise.allSettled([valhalla(from, to, 'shortest'), valhalla(from, to, 'rideable'), osrm(from, to)]);
   const all = got.flatMap(g => g.status === 'fulfilled' ? g.value : []);
@@ -285,9 +263,6 @@ export async function route(from, to) {
   const ok = (r) => !r.walk.length && !bannedNow(middle(r)).length;
   const good = all.filter(ok);
   const pick = (good.length ? good : all).slice().sort((a, b) => (a.walk.length - b.walk.length) || (a.dist - b.dist))[0];
-  const fin = await oldTown(pick, to).catch(() => pick);
-  if (fin !== pick) { fin.options = all.length; fin.banned = []; fin.candidates = all.map(r => ({ engine: r.engine, dist: Math.round(r.dist), walk: r.walk, banned: [], picked: r === pick, via: r.names.slice(0, 8).join(' > ') }));
-    fin.candidates.unshift({ engine: 'old town', dist: Math.round(fin.dist), walk: [], banned: [], picked: true, via: fin.tail }); return fin; }
   pick.banned = bannedNow(pick.names); // tell the rider where to walk the bike
   pick.options = all.length;
   // for the debug view (?debug=1): every route considered and why it lost
@@ -364,5 +339,43 @@ export function destFeatures(parts, floor) {
     const b0 = floor * fh, b1 = Math.min(h, b0 + fh);
     add(0, b0, 'body'); add(b0 + 0.05, b1 - 0.05, 'floor'); add(b1, h, 'body');
   }
+  return out;
+}
+
+// Pedestrian streets (Herestraat, Grote Markt) cannot be routed by the engines: they stop in the nearest alley.
+// So when the plain route ends away from the door, ride to the nearer END of the address street and follow the street line to the door.
+export async function routeToStreet(from, target, lines) {
+  const plain = await route(from, target);
+  const gapOf = (r) => dist(r.line[r.line.length - 1], target);
+  if (gapOf(plain) < 25 || !lines || !lines.length) return plain;
+  let best = null;
+  lines.forEach((l, li) => { for (let i = 1; i < l.length; i++) {
+    const A = l[i - 1], B = l[i], Bv = toLocal(B[0], B[1], A), Pv = toLocal(target[0], target[1], A);
+    const l2 = Bv[0] * Bv[0] + Bv[1] * Bv[1] || 1, t = Math.max(0, Math.min(1, (Pv[0] * Bv[0] + Pv[1] * Bv[1]) / l2));
+    const dd = Math.hypot(Pv[0] - Bv[0] * t, Pv[1] - Bv[1] * t);
+    if (!best || dd < best.d) best = { d: dd, li, i, p: [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t] };
+  } });
+  if (!best || best.d > 90) return plain;
+  const chain = lines[best.li], p = best.p;
+  const pathLen = (pts) => pts.reduce((s, c, i) => i ? s + dist(pts[i - 1], c) : 0, 0);
+  const ways = [
+    { end: chain[0], path: [...chain.slice(0, best.i), p] },
+    { end: chain[chain.length - 1], path: [...chain.slice(best.i).reverse(), p] }];
+  const tried = await Promise.all(ways.map(async (w) => { try { const r = await route(from, w.end); return { w, r }; } catch (e) { return null; } }));
+  let pick = null;
+  for (const t of tried) { if (!t) continue;
+    const gap = dist(t.r.line[t.r.line.length - 1], t.w.end); if (gap > 80) continue; // the engine could not get near that end
+    const total = t.r.dist + gap + pathLen(t.w.path);
+    if (!pick || total < pick.total) pick = { ...t, total, gap }; }
+  if (!pick) return plain;
+  const { r, w } = pick, name = (plain.names || []).slice(-1)[0] || '';
+  const street = r.names && r.names.length ? '' : '';
+  const line = r.line.concat(w.path);
+  const steps = r.steps.filter(s => s.type !== 'arrive').concat([
+    { type: 'new name', mod: 'straight', name: '', at: w.end, dist: pathLen(w.path) },
+    { type: 'arrive', mod: '', name: '', at: p, dist: 0 }]);
+  const out = { ...r, engine: 'street end', line, dist: pick.total, time: r.time * (pick.total / (r.dist || 1)), steps, walk: [], banned: [], options: plain.options };
+  out.candidates = [{ engine: 'to street end', dist: Math.round(pick.total), walk: [], banned: [], picked: true,
+    via: `ride to the end of the address street, then ${Math.round(pathLen(w.path))} m along it` }].concat((r.candidates || []).map(c => ({ ...c, picked: false })));
   return out;
 }
