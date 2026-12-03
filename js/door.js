@@ -80,7 +80,7 @@ export async function places(q) {
   return (j.features || []).filter(f => { const p = f.properties;
       return p.name && ((p.osm_key === 'amenity' && FOOD.has(p.osm_value)) || p.osm_key === 'shop'); })
     .slice(0, 5).map(f => { const p = f.properties, addr = [p.street, p.housenumber].filter(Boolean).join(' ');
-      return { id: 'p' + p.osm_type + p.osm_id, name: p.name, label: addr ? `${p.name}, ${addr}` : p.name, point: f.geometry.coordinates }; });
+      return { id: 'p' + p.osm_type + p.osm_id, name: p.name, street: p.street || '', housenumber: p.housenumber || '', label: addr ? `${p.name}, ${addr}` : p.name, point: f.geometry.coordinates }; });
 }
 export async function lookup(id) {
   const j = await (await fetch(`${PDOK_LOOKUP}?id=${encodeURIComponent(id)}`)).json();

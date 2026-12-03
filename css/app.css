@@ -126,3 +126,7 @@ body.searching .sheet{top:0;bottom:auto;border-radius:0 0 20px 20px;padding-top:
 body.searching .sheet .grip,body.searching .link,body.searching .paste,body.searching .credit{display:none}
 body.searching .results{max-height:calc(100dvh - 140px)}
 body.searching .fab{display:none}
+
+/* trip to a restaurant: only the door side matters, no floor or bell */
+body.rest .facts{grid-template-columns:1fr}
+body.rest .fact:nth-child(n+2),body.rest .bellnote{display:none}

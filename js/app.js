@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031610';
-import { buildStyle, applyColours } from './style.js?v=2612031610';
-import * as D from './door.js?v=2612031610';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031610';
+import { THEME } from './theme.js?v=2612031640';
+import { buildStyle, applyColours } from './style.js?v=2612031640';
+import * as D from './door.js?v=2612031640';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031640';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -100,16 +100,30 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefa
 let picking = false;
 function pick(bt) {
   if (picking) return; picking = true; setTimeout(() => picking = false, 1500);
-  if (bt.dataset.place) { // a restaurant is the pickup: now ask for the customer
-    const p = placeById[bt.dataset.id]; if (!p) return;
-    pendingPickup = { label: p.name, point: p.point };
-    $('pendingName').textContent = 'Pickup: ' + p.name; $('pending').hidden = false;
-    $('q').value = ''; $('results').innerHTML = ''; $('q').placeholder = 'Customer address'; $('q').focus(); setTimeout(() => $('q').focus(), 60); sizes(); return;
-  }
+  if (bt.dataset.place) { const p = placeById[bt.dataset.id]; if (p) openRestaurant(p); return; }
   openSearch(bt.dataset.id);
 }
 function clearPending() { pendingPickup = null; $('pending').hidden = true; $('q').placeholder = 'Restaurant or address'; sizes(); }
 $('pendingX').onclick = clearPending;
+// A restaurant is a trip of its own: take the rider to its door first. The customer comes after pickup.
+async function openRestaurant(p) {
+  closeSearch(); $('results').innerHTML = ''; clearPending(); toast('Finding the restaurant…', 8000);
+  try {
+    let bag = null;
+    if (p.street && p.housenumber) { const r = await D.suggest(`${p.street} ${p.housenumber}`); if (r.length) bag = await D.lookup(r[0].id); }
+    const rest = { ...(bag || { street: p.street, number: p.housenumber, letter: '', addition: '', point: p.point }), label: p.name, restaurant: true };
+    let from = gpsFix ? { label: 'Your position', point: gpsFix } : null;
+    if (!from) { const r = await D.suggest(EXAMPLE.pickup); from = { ...(await D.lookup(r[0].id)), label: EXAMPLE.pickup + ' (example start)' }; }
+    await prepare(from, rest, ''); $('toast').hidden = true;
+  } catch (e) { console.error(e); toast('Could not load this restaurant. Check your internet and try again.'); }
+}
+// Picked up: ask for the customer address, starting from the restaurant
+function askCustomer(rest) {
+  pendingPickup = { label: rest.label, point: rest.point };
+  $('pendingName').textContent = 'Pickup: ' + rest.label; $('pending').hidden = false;
+  $('q').value = ''; $('q').placeholder = 'Customer address'; body.classList.add('searching'); sizes();
+  setTimeout(() => $('q').focus(), 100);
+}
 $('results').addEventListener('pointerdown', e => { const bt = e.target.closest('button.res'); if (!bt) return; e.preventDefault(); bt.classList.add('on'); });
 $('results').addEventListener('pointerup', e => { const bt = e.target.closest('button.res'); if (bt && !bt.dataset.place) pick(bt); });
 // a restaurant is picked on click, so the phone keyboard stays open for the customer address
@@ -204,12 +218,13 @@ async function prepare(pickup, drop, note) {
   const bells = await D.bells(drop);
   const { cum, steps } = routeData(r);
   O = { pickup, drop, note, r, cum, steps, door, side, floor, bells, parts };
+  body.classList.toggle('rest', !!drop.restaurant);
 
   map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.line } });
   map.getSource('dest').setData({ type: 'FeatureCollection', features: D.destFeatures(parts, floor ? floor.floor : null) });
   map.setFilter('bld', parts.length ? ['!=', ['get', 'id'], parts[0].properties.id] : null); // the house is drawn by the dest layers
   pickMk && pickMk.remove(); doorMk && doorMk.remove();
-  pickMk = new maplibregl.Marker({ element: pinEl('pick', '<div class="label">Pickup</div>'), anchor: 'bottom' }).setLngLat(pickup.point).addTo(map);
+  pickMk = new maplibregl.Marker({ element: pinEl('pick', `<div class="label">${drop.restaurant ? 'Start' : 'Pickup'}</div>`), anchor: 'bottom' }).setLngLat(pickup.point).addTo(map);
   const doorAt = door ? door.step : drop.point;
   // one marker: the house number tile as it hangs on Dutch walls, on a green stem down to the door
   doorMk = new maplibregl.Marker({ element: pinEl(door && door.sure ? '' : 'likely', `<div class="tile">${drop.number}${drop.letter}</div>`), anchor: 'bottom' }).setLngLat(doorAt).addTo(map);
@@ -225,6 +240,7 @@ async function prepare(pickup, drop, note) {
   map.fitBounds(fb, { padding: pad(), pitch: 30, bearing: 0, duration: 900, maxZoom: 16.5 });
 }
 function fillArrive() {
+  $('slideDone').querySelector('span').textContent = O.drop.restaurant ? 'Slide when picked up' : 'Slide when delivered';
   const d = O.drop, unit = `${d.number}${d.letter}${d.addition ? '-' + d.addition : ''}`;
   $('arrAddr').textContent = d.label;
   $('fSide').textContent = O.side ? (O.side === 'right' ? 'Right' : 'Left') : '—';
@@ -238,7 +254,7 @@ function fillArrive() {
 }
 $('cancel').onclick = () => { reset(); };
 function reset() {
-  ride = null; O = null; puck.remove(); [pickMk, doorMk].forEach(m => m && m.remove());
+  body.classList.remove('rest'); ride = null; O = null; puck.remove(); [pickMk, doorMk].forEach(m => m && m.remove());
   map.getSource('route').setData({ type: 'FeatureCollection', features: [] }); map.getSource('dest').setData({ type: 'FeatureCollection', features: [] }); map.setFilter('bld', null);
   if (map.getLayer('poi')) map.setLayoutProperty('poi', 'visibility', 'visible');
   moment('start'); map.easeTo({ center: GRONINGEN, zoom: 14.6, pitch: 0, bearing: 0, duration: 900 });
@@ -255,8 +271,8 @@ function at(s) { // point and direction at distance s along the route
 function banner(s) {
   const left = O.cum[O.cum.length - 1] - s;
   if (left <= 60) {
-    setBanner('door', O.side ? `Door on your ${O.side}` : 'Arriving', `Ring ${unitOf(O.drop)}`);
-    if (ride && !ride.saidDoor) { ride.saidDoor = true; say(`${O.side ? 'The door is on your ' + O.side : 'You are arriving'}. Ring ${unitOf(O.drop).replace('-', ' ')}.`); }
+    setBanner('door', O.side ? `Door on your ${O.side}` : 'Arriving', O.drop.restaurant ? O.drop.label : `Ring ${unitOf(O.drop)}`);
+    if (ride && !ride.saidDoor) { ride.saidDoor = true; say(`${O.side ? 'The door is on your ' + O.side : 'You are arriving'}. ${O.drop.restaurant ? O.drop.label : 'Ring ' + unitOf(O.drop).replace('-', ' ')}.`); }
     return;
   }
   const next = O.steps.find(st => st.s > s + 3 && st.type !== 'depart');
@@ -347,7 +363,10 @@ $('recentre').onclick = () => { follow = true; $('recentre').hidden = true; };
   th.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; th.style.transition = 'transform .2s'; th.style.transform = '';
     setTimeout(() => th.style.transition = '', 220); if (dx > max * 0.8) { buzz([40]); delivered(); } });
 })();
-function delivered() { moment('done'); setBanner('door', 'Delivered', ''); }
+function delivered() {
+  if (O.drop.restaurant) { const rest = O.drop; reset(); askCustomer(rest); return; }
+  moment('done'); setBanner('door', 'Delivered', '');
+}
 $('pinYes').onclick = () => { toast('Thanks. Door saved for this address.'); setTimeout(reset, 1200); };
 $('movePin').onclick = () => {
   toast('Tap the map where the door is'); map.once('click', e => {
@@ -371,6 +390,6 @@ try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {})
 moment('start');
 addEventListener('resize', sizes);
 // test hooks
-window.__voordeur = { example: () => $('example').click(), start: () => $('start').click(), get order() { return O; },
+window.__voordeur = { finish: () => delivered(), example: () => $('example').click(), start: () => $('start').click(), get order() { return O; },
   // test only: freeze the demo ride at a distance along the route
   rideAt: (s) => { $('start').click(); ride.gps = false; ride.s = s; ride.freeze = true; } };
