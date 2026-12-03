@@ -147,6 +147,10 @@ export const TIME_RULES = [
 ];
 // Car-free squares where cycling is allowed at all times (Gemeenteblad 2024, 482851)
 const BIKE_OK = ['Grote Markt', 'Kreupelstraat', 'Martinikerkhof', 'Oude Ebbingestraat'];
+// The Grote Markt square itself: bikes are allowed, but the map data often marks the crossing
+// as "push your bike" with no street name. Unnamed bits inside this box count as rideable.
+const SQUARE = [6.5650, 53.2175, 6.5695, 53.2200];
+const inSquare = (c) => c[0] >= SQUARE[0] && c[0] <= SQUARE[2] && c[1] >= SQUARE[1] && c[1] <= SQUARE[3];
 export function bannedNow(names, date = new Date()) {
   const h = date.getHours() + date.getMinutes() / 60;
   return TIME_RULES.filter(r => names.includes(r.street) && !(r.from < r.to ? (h >= r.from && h < r.to) : (h >= r.from || h < r.to))).map(r => r.street);
@@ -218,7 +222,9 @@ async function osrm(from, to) {
       steps: st.map(s => ({ type: s.maneuver.type, mod: s.maneuver.modifier || '', exit: s.maneuver.exit, name: s.name, at: s.maneuver.location, dist: s.distance })),
       names: st.map(s => s.name).filter(Boolean),
       // OSRM marks the bits where you must push the bike (footpaths, stairs)
-      walk: st.slice(1, -1).filter(s => s.mode !== 'cycling' && s.distance > 10).map(s => s.name || 'footpath') }; });
+      walk: st.slice(1, -1).filter(s => s.mode !== 'cycling' && s.distance > 10
+        && !BIKE_OK.includes(s.name) && !(!s.name && (s.geometry?.coordinates || []).length && s.geometry.coordinates.every(inSquare)))
+        .map(s => s.name || 'footpath') }; });
 }
 export async function route(from, to) {
   const got = await Promise.allSettled([valhalla(from, to, 'shortest'), valhalla(from, to, 'rideable'), osrm(from, to)]);
