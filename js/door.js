@@ -152,6 +152,7 @@ const BIKE_OK = ['Grote Markt', 'Kreupelstraat', 'Martinikerkhof', 'Oude Ebbinge
 const SQUARE = [6.5650, 53.2175, 6.5695, 53.2200];
 const inSquare = (c) => c[0] >= SQUARE[0] && c[0] <= SQUARE[2] && c[1] >= SQUARE[1] && c[1] <= SQUARE[3];
 export function bannedNow(names, date = new Date()) {
+  return []; // riders are allowed on every street (rider's call), so no street is ever banned. TIME_RULES kept for reference.
   const h = date.getHours() + date.getMinutes() / 60;
   return TIME_RULES.filter(r => names.includes(r.street) && !(r.from < r.to ? (h >= r.from && h < r.to) : (h >= r.from || h < r.to))).map(r => r.street);
 }

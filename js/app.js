@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031855';
-import { buildStyle, applyColours } from './style.js?v=2612031855';
-import * as D from './door.js?v=2612031855';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031855';
+import { THEME } from './theme.js?v=2612031905';
+import { buildStyle, applyColours } from './style.js?v=2612031905';
+import * as D from './door.js?v=2612031905';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031905';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
