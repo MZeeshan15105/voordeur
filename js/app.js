@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031640';
-import { buildStyle, applyColours } from './style.js?v=2612031640';
-import * as D from './door.js?v=2612031640';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031640';
+import { THEME } from './theme.js?v=2612031700';
+import { buildStyle, applyColours } from './style.js?v=2612031700';
+import * as D from './door.js?v=2612031700';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031700';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -109,9 +109,10 @@ $('pendingX').onclick = clearPending;
 async function openRestaurant(p) {
   closeSearch(); $('results').innerHTML = ''; clearPending(); toast('Finding the restaurant…', 8000);
   try {
-    let bag = null;
-    if (p.street && p.housenumber) { const r = await D.suggest(`${p.street} ${p.housenumber}`); if (r.length) bag = await D.lookup(r[0].id); }
-    const rest = { ...(bag || { street: p.street, number: p.housenumber, letter: '', addition: '', point: p.point }), label: p.name, restaurant: true };
+    // the pin on the map says where the shop is; the address text on it is often wrong, so go by the pin
+    let bag = null; try { bag = await D.addressAt(p.point, p.street); } catch (e) {}
+    const rest = { ...(bag || { street: p.street, number: p.housenumber, letter: '', addition: '' }), label: p.name, restaurant: true,
+      point: p.point, alt: bag ? bag.point : null };
     let from = gpsFix ? { label: 'Your position', point: gpsFix } : null;
     if (!from) { const r = await D.suggest(EXAMPLE.pickup); from = { ...(await D.lookup(r[0].id)), label: EXAMPLE.pickup + ' (example start)' }; }
     await prepare(from, rest, ''); $('toast').hidden = true;
@@ -206,7 +207,7 @@ async function prepare(pickup, drop, note) {
   // load buildings round the address so the door finder can see the house
   const b = new maplibregl.LngLatBounds(drop.point, drop.point); b.extend([drop.point[0] - .002, drop.point[1] - .0015]); b.extend([drop.point[0] + .002, drop.point[1] + .0015]);
   await D.buildingCells(b);
-  const parts = D.partsAt(drop.point);
+  let parts = D.partsAt(drop.point); if (!parts.length && drop.alt) parts = D.partsAt(drop.alt); // shop pin on a wall: use its address point
   // show the area first so the map has the street lines of this address loaded
   map.fitBounds(b, { padding: pad(), duration: 0, maxZoom: 16 }); await new Promise(res => { map.once('idle', res); setTimeout(res, 2500); });
   const streetLines = map.querySourceFeatures('ofm', { sourceLayer: 'transportation_name', filter: ['==', ['get', 'name'], drop.street] })

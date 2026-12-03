@@ -82,6 +82,16 @@ export async function places(q) {
     .slice(0, 5).map(f => { const p = f.properties, addr = [p.street, p.housenumber].filter(Boolean).join(' ');
       return { id: 'p' + p.osm_type + p.osm_id, name: p.name, street: p.street || '', housenumber: p.housenumber || '', label: addr ? `${p.name}, ${addr}` : p.name, point: f.geometry.coordinates }; });
 }
+// The address closest to a point on the map (a shop's pin). Prefers the same street, because the
+// address text on a shop is often missing or points at the next door.
+export async function addressAt(point, street = '') {
+  const base = PDOK_LOOKUP.replace(/\/lookup$/, '');
+  const u = `${base}/reverse?lat=${point[1]}&lon=${point[0]}&type=adres&rows=8&fl=id,afstand,straatnaam`;
+  const docs = (await (await fetch(u)).json()).response?.docs || [];
+  const st = street.toLowerCase();
+  const pick = docs.find(d => st && (d.straatnaam || '').toLowerCase() === st && d.afstand <= 60) || docs.find(d => d.afstand <= 25);
+  return pick ? lookup(pick.id) : null;
+}
 export async function lookup(id) {
   const j = await (await fetch(`${PDOK_LOOKUP}?id=${encodeURIComponent(id)}`)).json();
   const d = j.response.docs[0];
