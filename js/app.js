@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031830';
-import { buildStyle, applyColours } from './style.js?v=2612031830';
-import * as D from './door.js?v=2612031830';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031830';
+import { THEME } from './theme.js?v=2612031855';
+import { buildStyle, applyColours } from './style.js?v=2612031855';
+import * as D from './door.js?v=2612031855';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031855';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -201,9 +201,6 @@ function useRoute(r) { // swap in a new route (after going off route)
 }
 let O = null; // current order
 async function prepare(pickup, drop, note) {
-  let r;
-  try { r = await D.route(pickup.point, drop.point); }
-  catch (e) { r = { line: [pickup.point, drop.point], dist: D.dist(pickup.point, drop.point), time: 0, steps: [] }; toast('No route. Showing straight line.'); }
   // load buildings round the address so the door finder can see the house
   const b = new maplibregl.LngLatBounds(drop.point, drop.point); b.extend([drop.point[0] - .002, drop.point[1] - .0015]); b.extend([drop.point[0] + .002, drop.point[1] + .0015]);
   await D.buildingCells(b);
@@ -212,6 +209,19 @@ async function prepare(pickup, drop, note) {
   map.fitBounds(b, { padding: pad(), duration: 0, maxZoom: 16 }); await new Promise(res => { map.once('idle', res); setTimeout(res, 2500); });
   const streetLines = map.querySourceFeatures('ofm', { sourceLayer: 'transportation_name', filter: ['==', ['get', 'name'], drop.street] })
     .flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+  // Ride to the street in the address, not to the nearest alley: end the route on that street, in front of the house
+  let target = drop.point;
+  { let best = null;
+    for (const l of streetLines) for (let i = 1; i < l.length; i++) {
+      const A = l[i - 1], B = l[i], Bv = D.toLocal(B[0], B[1], A), Pv = D.toLocal(drop.point[0], drop.point[1], A);
+      const l2 = Bv[0] * Bv[0] + Bv[1] * Bv[1] || 1, t = Math.max(0, Math.min(1, (Pv[0] * Bv[0] + Pv[1] * Bv[1]) / l2));
+      const d = Math.hypot(Pv[0] - Bv[0] * t, Pv[1] - Bv[1] * t);
+      if (!best || d < best.d) best = { d, p: [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t] };
+    }
+    if (best && best.d < 45) target = best.p; }
+  let r;
+  try { r = await D.route(pickup.point, target); }
+  catch (e) { r = { line: [pickup.point, drop.point], dist: D.dist(pickup.point, drop.point), time: 0, steps: [] }; toast('No route. Showing straight line.'); }
   let door = D.findDoor(drop, parts, r.line, streetLines);
   try { const saved = JSON.parse(localStorage.getItem('door:' + drop.label) || 'null'); if (saved) door = { ...(door || {}), door: saved, step: saved, sure: true, facing: door ? door.facing : 0 }; } catch (e) {}
   const side = door ? D.sideOf(r.line, door.door) : null;
