@@ -100,6 +100,26 @@ export async function lookup(id) {
     postcode: d.postcode, label: d.weergavenaam.split(',')[0], point: [lng, lat] };
 }
 
+// The street named in the address, as a line (PDOK road data, so it does not depend on map tiles being loaded).
+// Several towns can have a Herestraat: take the one nearest to the address.
+const streetCache = {};
+export async function streetGeom(street, near) {
+  if (!street) return [];
+  const key = street + '|' + near.map(v => v.toFixed(3)).join(',');
+  if (streetCache[key]) return streetCache[key];
+  const u = `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=${encodeURIComponent(street)}&rows=12&fq=type:weg&fl=straatnaam,geometrie_ll`;
+  const j = await (await fetch(u)).json();
+  let best = null;
+  for (const doc of j.response?.docs || []) {
+    if ((doc.straatnaam || '').toLowerCase() !== street.toLowerCase() || !doc.geometrie_ll) continue;
+    const lines = [...doc.geometrie_ll.matchAll(/\(([^()]+)\)/g)].map(m => m[1].split(',').map(p => p.trim().split(/\s+/).map(Number)));
+    let dmin = 1e9;
+    for (const l of lines) for (const c of l) dmin = Math.min(dmin, dist(near, c));
+    if (dmin < 400 && (!best || dmin < best.dmin)) best = { dmin, lines };
+  }
+  return (streetCache[key] = best ? best.lines : []);
+}
+
 /* ---------- bells: every flat behind the same front door (BAG) ---------- */
 export async function bells(addr) {
   const [x, y] = addr.point, d = 0.0006;
