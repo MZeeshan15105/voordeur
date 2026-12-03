@@ -150,6 +150,9 @@ const BIKE_OK = ['Grote Markt', 'Kreupelstraat', 'Martinikerkhof', 'Oude Ebbinge
 // The Grote Markt square itself: bikes are allowed, but the map data often marks the crossing
 // as "push your bike" with no street name. Unnamed bits inside this box count as rideable.
 const SQUARE = [6.5650, 53.2175, 6.5695, 53.2200];
+// the old town: pedestrian streets here are ridden by couriers, so pushing-bike steps inside it are not a walk part
+const CENTRE = [6.5575, 53.2120, 6.5760, 53.2220];
+const inCentre = (c) => c[0]>=CENTRE[0] && c[0]<=CENTRE[2] && c[1]>=CENTRE[1] && c[1]<=CENTRE[3];
 const inSquare = (c) => c[0] >= SQUARE[0] && c[0] <= SQUARE[2] && c[1] >= SQUARE[1] && c[1] <= SQUARE[3];
 export function bannedNow(names, date = new Date()) {
   return []; // riders are allowed on every street (rider's call), so no street is ever banned. TIME_RULES kept for reference.
@@ -224,7 +227,7 @@ async function osrm(from, to) {
       names: st.map(s => s.name).filter(Boolean),
       // OSRM marks the bits where you must push the bike (footpaths, stairs)
       walk: st.slice(1, -1).filter(s => s.mode !== 'cycling' && s.distance > 10
-        && !BIKE_OK.includes(s.name) && !(!s.name && (s.geometry?.coordinates || []).length && s.geometry.coordinates.every(inSquare)))
+        && !BIKE_OK.includes(s.name) && !((s.geometry?.coordinates || []).length && s.geometry.coordinates.every(inCentre)))
         .map(s => s.name || 'footpath') }; });
 }
 export async function route(from, to) {
