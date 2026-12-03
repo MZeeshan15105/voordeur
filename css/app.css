@@ -138,3 +138,9 @@ body.searching .fab{display:none}
 /* trip to a restaurant: only the door side matters, no floor or bell */
 body.rest .facts{grid-template-columns:1fr}
 body.rest .fact:nth-child(n+2),body.rest .bellnote{display:none}
+
+/* board arrives on the door: drop, one bounce, then a slow green glow */
+@keyframes boardDrop{0%{opacity:0;transform:translateY(-26px) scale(.9)}55%{opacity:1;transform:translateY(4px) scale(1.03)}78%{transform:translateY(-2px) scale(.99)}100%{opacity:1;transform:none}}
+@keyframes boardGlow{0%,100%{filter:drop-shadow(0 0 0 rgba(46,158,91,0))}50%{filter:drop-shadow(0 0 9px rgba(46,158,91,.85))}}
+.board{animation:boardDrop .7s cubic-bezier(.2,.8,.3,1) both,boardGlow 2.6s ease-in-out .8s infinite}
+@media (prefers-reduced-motion:reduce){.board{animation:none}}
