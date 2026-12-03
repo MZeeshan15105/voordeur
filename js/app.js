@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612021945';
-import { buildStyle, applyColours } from './style.js?v=2612021945';
-import * as D from './door.js?v=2612021945';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612021945';
+import { THEME } from './theme.js?v=2612031512';
+import { buildStyle, applyColours } from './style.js?v=2612031512';
+import * as D from './door.js?v=2612031512';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031512';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -105,12 +105,37 @@ async function openSearch(id) {
   try { await openSearchInner(id); $('toast').hidden = true; }
   catch (e) { console.error(e); toast('Could not load this address. Check your internet and try again.'); }
 }
-async function openSearchInner(id) {
+async function openSearchInner(id, note = '', fromText = '') {
   const drop = await D.lookup(id);
   let from = gpsFix ? { label: 'Your position', point: gpsFix } : null;
   if (!from) { const r = await D.suggest(EXAMPLE.pickup); from = { ...(await D.lookup(r[0].id)), label: EXAMPLE.pickup + ' (example pickup)' }; }
-  await prepare(from, drop, '');
+  if (fromText) { try { const r = await D.suggest(fromText); if (r.length) from = await D.lookup(r[0].id); } catch (e) {} }
+  await prepare(from, drop, note);
 }
+// Text copied from Google or Apple Maps: keep the street, number and city, drop country and extras
+function cleanAddress(t) {
+  return String(t || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(', ')
+    .replace(/\b(the )?netherlands\b|\bnederland\b|\bNL\b/gi, '').replace(/https?:\/\/\S+/g, '')
+    .replace(/\b(\d{4})\s?([A-Z]{2})\b/g, '$1$2').replace(/\s+,/g, ',').replace(/,\s*,/g, ',').replace(/[,\s]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+async function openFromText(text, note, fromText) {
+  const q = cleanAddress(text);
+  if (q.length < 3) { toast('No address found. Copy the address first.'); return; }
+  $('q').value = q; toast('Finding the door…', 8000);
+  try {
+    let r = await D.suggest(q);
+    if (!r.length) r = await D.suggest(q.replace(/,?\s*\d{4}[A-Z]{2}/, '')); // retry without the postcode
+    if (!r.length) { toast('Address not found. Check the number.'); return; }
+    closeSearch(); await openSearchInner(r[0].id, note, fromText); $('toast').hidden = true;
+  } catch (e) { console.error(e); toast('Could not load this address. Check your internet and try again.'); }
+}
+$('paste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); await openFromText(t, '', ''); }
+  catch (e) { toast('Paste the address into the box.'); $('q').focus(); }
+};
+// Link from another app: ?to=Street 1&from=Street 2&note=first floor
+{ const u = new URLSearchParams(location.search), to = u.get('to');
+  if (to) map.once('load', () => openFromText(to, u.get('note') || '', u.get('from') || '')); }
 $('example').onclick = async () => {
   try {
     const [p, d] = await Promise.all([D.suggest(EXAMPLE.pickup), D.suggest(EXAMPLE.drop)]);
