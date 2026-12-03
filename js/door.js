@@ -231,6 +231,8 @@ export async function route(from, to) {
   const pick = (good.length ? good : all).slice().sort((a, b) => (a.walk.length - b.walk.length) || (a.dist - b.dist))[0];
   pick.banned = bannedNow(pick.names); // tell the rider where to walk the bike
   pick.options = all.length;
+  // for the debug view (?debug=1): every route considered and why it lost
+  pick.candidates = all.map(r => ({ engine: r.engine, dist: Math.round(r.dist), walk: r.walk, banned: bannedNow(middle(r)), picked: r === pick, via: r.names.slice(0, 8).join(' > ') }));
   return pick;
 }
 

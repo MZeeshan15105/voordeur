@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031700';
-import { buildStyle, applyColours } from './style.js?v=2612031700';
-import * as D from './door.js?v=2612031700';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031700';
+import { THEME } from './theme.js?v=2612031730';
+import { buildStyle, applyColours } from './style.js?v=2612031730';
+import * as D from './door.js?v=2612031730';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031730';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -233,6 +233,13 @@ async function prepare(pickup, drop, note) {
 
   $('pickName').textContent = pickup.label; $('dropName').textContent = drop.label;
   $('tripMeta').textContent = `${round(r.dist)} · ${Math.max(1, Math.round(r.time / 60))} min · shortest bike route`;
+  if (new URLSearchParams(location.search).has('debug') && r.candidates) {
+    let el = document.getElementById('dbg'); if (!el) { el = document.createElement('pre'); el.id = 'dbg';
+      el.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9;margin:0;max-height:45vh;overflow:auto;padding:10px;border-radius:10px;background:rgba(0,0,0,.85);color:#fff;font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap';
+      el.onclick = () => el.remove(); document.body.appendChild(el); }
+    el.textContent = 'Tap to close\nfrom ' + pickup.point.map(v => v.toFixed(5)) + '\nto ' + drop.point.map(v => v.toFixed(5)) + '\n\n' + r.candidates.map(c =>
+      `${c.picked ? 'PICKED' : 'dropped'} ${c.engine} ${c.dist} m${c.walk.length ? '\n  walk: ' + c.walk.join(', ') : ''}${c.banned.length ? '\n  banned now: ' + c.banned.join(', ') : ''}\n  ${c.via}`).join('\n\n');
+  }
   if (r.walk && r.walk.length) toast('Part of this route is stairs or a footpath. Walk your bike there.', 5000);
   if (r.banned && r.banned.length) toast(`No bikes on ${r.banned.join(', ')} right now. Walk your bike there.`, 5000);
   fillArrive();
