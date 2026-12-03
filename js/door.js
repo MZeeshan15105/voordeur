@@ -254,6 +254,28 @@ async function osrm(from, to) {
         && !BIKE_OK.includes(s.name) && !((s.geometry?.coordinates || []).length && s.geometry.coordinates.every(inCentre)))
         .map(s => s.name || 'footpath') }; });
 }
+// Engines will not put a bike on a pedestrian street (Herestraat, Grote Markt), so they end the ride in the nearest alley.
+// Inside the old town the last stretch is therefore routed like a walker would (stairs very costly), at riding speed.
+async function oldTown(pick, to) {
+  if (!inCentre(to)) return pick;
+  const L = pick.line; let k = -1; for (let i = 0; i < L.length; i++) if (!inCentre(L[i])) k = i;
+  if (k >= L.length - 1) return pick;
+  const entry = L[k + 1];
+  const j = await post('/route', { locations: [{ lat: entry[1], lon: entry[0] }, { lat: to[1], lon: to[0] }], costing: 'pedestrian',
+    costing_options: { pedestrian: { step_penalty: 900, walking_speed: 15, use_hills: 0 } }, units: 'kilometers', language: 'en-US' });
+  if (!j.trip) return pick;
+  const leg = j.trip.legs[0], pl = decode6(leg.shape), pd = j.trip.summary.length * 1000;
+  if (pd > Math.max(60, dist(entry, to) * 2.5)) return pick; // a silly detour: keep the bike route
+  const cum = [0]; for (let i = 1; i < L.length; i++) cum.push(cum[i - 1] + dist(L[i - 1], L[i]));
+  const nearestIdx = (p) => { let bi = 0, bd = 1e9; L.forEach((q, i) => { const e = dist(q, p); if (e < bd) { bd = e; bi = i; } }); return bi; };
+  const head = pick.steps.filter(s => nearestIdx(s.at) <= k && s.type !== 'arrive');
+  const tailSteps = leg.maneuvers.map((m, n) => { const [type, mod] = n === 0 ? ['continue', 'straight'] : (VT[m.type] || ['turn', 'straight']);
+    return { type, mod, exit: m.roundabout_exit_count, name: (m.street_names || [])[0] || '', at: pl[m.begin_shape_index], dist: m.length * 1000 }; });
+  const headDist = cum[k];
+  const tailNames = leg.maneuvers.map(m => (m.street_names || [])[0]).filter(Boolean);
+  return { engine: 'old town', line: L.slice(0, k + 1).concat(pl), dist: headDist + pd, time: pick.time * (headDist / (pick.dist || 1)) + j.trip.summary.time,
+    steps: head.concat(tailSteps), names: pick.names.slice(0, Math.max(1, pick.names.length - 2)).concat(tailNames), walk: [], tail: 'entered the old town, then ' + tailNames.join(' > ') };
+}
 export async function route(from, to) {
   const got = await Promise.allSettled([valhalla(from, to, 'shortest'), valhalla(from, to, 'rideable'), osrm(from, to)]);
   const all = got.flatMap(g => g.status === 'fulfilled' ? g.value : []);
@@ -263,6 +285,9 @@ export async function route(from, to) {
   const ok = (r) => !r.walk.length && !bannedNow(middle(r)).length;
   const good = all.filter(ok);
   const pick = (good.length ? good : all).slice().sort((a, b) => (a.walk.length - b.walk.length) || (a.dist - b.dist))[0];
+  const fin = await oldTown(pick, to).catch(() => pick);
+  if (fin !== pick) { fin.options = all.length; fin.banned = []; fin.candidates = all.map(r => ({ engine: r.engine, dist: Math.round(r.dist), walk: r.walk, banned: [], picked: r === pick, via: r.names.slice(0, 8).join(' > ') }));
+    fin.candidates.unshift({ engine: 'old town', dist: Math.round(fin.dist), walk: [], banned: [], picked: true, via: fin.tail }); return fin; }
   pick.banned = bannedNow(pick.names); // tell the rider where to walk the bike
   pick.options = all.length;
   // for the debug view (?debug=1): every route considered and why it lost
