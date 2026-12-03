@@ -1,7 +1,7 @@
-import { THEME } from './theme.js?v=2612031512';
-import { buildStyle, applyColours } from './style.js?v=2612031512';
-import * as D from './door.js?v=2612031512';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031512';
+import { THEME } from './theme.js?v=2612031540';
+import { buildStyle, applyColours } from './style.js?v=2612031540';
+import * as D from './door.js?v=2612031540';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031540';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -73,17 +73,21 @@ function pinEl(cls, html) { const e = document.createElement('div'); e.className
 let pickMk = null, doorMk = null;
 
 /* ---------- search ---------- */
-let qT;
+let qT; const placeById = {}; let pendingPickup = null;
 $('q').addEventListener('input', () => {
   clearTimeout(qT); const v = $('q').value.trim();
   if (v.length < 3) { $('results').innerHTML = ''; return; }
   qT = setTimeout(async () => {
     try {
-      const list = await D.suggest(v);
-      $('results').innerHTML = list.length ? '' : '<li>Address not found. Check the number.</li>';
-      list.forEach(r => { // real buttons: phones always register a tap on them
+      const [addr, plc] = await Promise.all([D.suggest(v).catch(() => []), D.places(v).catch(() => [])]);
+      plc.forEach(p => placeById[p.id] = p);
+      const rows = [...plc.map(p => ({ id: p.id, label: p.label, tag: 'Restaurant or shop', place: true })), ...addr.map(a => ({ ...a, tag: 'Address' }))];
+      if (/\d/.test(v)) rows.sort((a, b) => (a.place ? 1 : 0) - (b.place ? 1 : 0)); // a number means an address first
+      $('results').innerHTML = rows.length ? '' : '<li>Nothing found. Check the name or number.</li>';
+      rows.forEach(r => { // real buttons: phones always register a tap on them
         const li = document.createElement('li'), bt = document.createElement('button');
-        bt.type = 'button'; bt.className = 'res'; bt.textContent = r.label; bt.dataset.id = r.id;
+        bt.type = 'button'; bt.className = 'res'; bt.dataset.id = r.id; if (r.place) bt.dataset.place = '1';
+        bt.append(r.label); const sm = document.createElement('small'); sm.textContent = r.tag; bt.appendChild(sm);
         li.appendChild(bt); $('results').appendChild(li);
       });
       sizes();
@@ -94,12 +98,23 @@ $('q').addEventListener('focus', () => { body.classList.add('searching'); });
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const f = $('results').querySelector('button.res'); if (f) pick(f); } });
 // pick a result on touch start, before the keyboard closes and moves the list
 let picking = false;
-function pick(bt) { if (picking) return; picking = true; setTimeout(() => picking = false, 1500); openSearch(bt.dataset.id); }
+function pick(bt) {
+  if (picking) return; picking = true; setTimeout(() => picking = false, 1500);
+  if (bt.dataset.place) { // a restaurant is the pickup: now ask for the customer
+    const p = placeById[bt.dataset.id]; if (!p) return;
+    pendingPickup = { label: p.name, point: p.point };
+    $('pendingName').textContent = 'Pickup: ' + p.name; $('pending').hidden = false;
+    $('q').value = ''; $('results').innerHTML = ''; $('q').placeholder = 'Customer address'; $('q').focus(); sizes(); return;
+  }
+  openSearch(bt.dataset.id);
+}
+function clearPending() { pendingPickup = null; $('pending').hidden = true; $('q').placeholder = 'Restaurant or address'; sizes(); }
+$('pendingX').onclick = clearPending;
 $('results').addEventListener('pointerdown', e => { const bt = e.target.closest('button.res'); if (!bt) return; e.preventDefault(); bt.classList.add('on'); });
 $('results').addEventListener('pointerup', e => { const bt = e.target.closest('button.res'); if (bt) pick(bt); });
 $('results').addEventListener('click', e => { const bt = e.target.closest('button.res'); if (bt) pick(bt); });
 function closeSearch() { body.classList.remove('searching'); $('q').blur(); }
-$('closeSearch').onclick = () => { closeSearch(); $('q').value = ''; $('results').innerHTML = ''; };
+$('closeSearch').onclick = () => { closeSearch(); clearPending(); $('q').value = ''; $('results').innerHTML = ''; };
 async function openSearch(id) {
   closeSearch(); $('results').innerHTML = ''; toast('Finding the door…', 8000);
   try { await openSearchInner(id); $('toast').hidden = true; }
@@ -107,7 +122,8 @@ async function openSearch(id) {
 }
 async function openSearchInner(id, note = '', fromText = '') {
   const drop = await D.lookup(id);
-  let from = gpsFix ? { label: 'Your position', point: gpsFix } : null;
+  let from = pendingPickup || (gpsFix ? { label: 'Your position', point: gpsFix } : null);
+  clearPending();
   if (!from) { const r = await D.suggest(EXAMPLE.pickup); from = { ...(await D.lookup(r[0].id)), label: EXAMPLE.pickup + ' (example pickup)' }; }
   if (fromText) { try { const r = await D.suggest(fromText); if (r.length) from = await D.lookup(r[0].id); } catch (e) {} }
   await prepare(from, drop, note);

@@ -72,6 +72,16 @@ export async function suggest(q) {
   const j = await (await fetch(u)).json();
   return (j.response?.docs || []).map(d => ({ id: d.id, label: d.weergavenaam }));
 }
+// Restaurants and shops by name (OpenStreetMap, via Photon). Only inside Groningen.
+const FOOD = new Set(['restaurant', 'fast_food', 'cafe', 'bar', 'pub', 'food_court', 'ice_cream', 'biergarten']);
+export async function places(q) {
+  const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=53.2194&lon=6.5665&bbox=6.45,53.15,6.70,53.28&limit=12&lang=en`;
+  const j = await (await fetch(u)).json();
+  return (j.features || []).filter(f => { const p = f.properties;
+      return p.name && ((p.osm_key === 'amenity' && FOOD.has(p.osm_value)) || p.osm_key === 'shop'); })
+    .slice(0, 5).map(f => { const p = f.properties, addr = [p.street, p.housenumber].filter(Boolean).join(' ');
+      return { id: 'p' + p.osm_type + p.osm_id, name: p.name, label: addr ? `${p.name}, ${addr}` : p.name, point: f.geometry.coordinates }; });
+}
 export async function lookup(id) {
   const j = await (await fetch(`${PDOK_LOOKUP}?id=${encodeURIComponent(id)}`)).json();
   const d = j.response.docs[0];

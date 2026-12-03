@@ -111,6 +111,12 @@ body:not([data-moment="start"]):not([data-moment="preview"]) .fab.sound{top:calc
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (prefers-reduced-motion:reduce){.key{transition:none}}
 
+/* restaurant picked, waiting for the customer address */
+.pending{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--card);font-size:15px;font-weight:600}
+.pending span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pending span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:50%;background:var(--orange)}
+.pending button{border:0;background:none;color:var(--orange);font-weight:600;font-size:14px;padding:4px 2px;cursor:pointer;flex:none}
+.results .res small{display:block;margin-top:2px;font-size:12px;color:var(--ink2);font-weight:500}
 /* search opens as a panel at the top, so the phone keyboard never hides the results */
 .searchrow{display:flex;align-items:center;gap:10px}
 .searchrow .search{flex:1;min-width:0}
