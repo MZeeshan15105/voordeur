@@ -1,3 +1,4 @@
+import { SETTINGS } from './settings.js?v=2612031800';
 // All colours in one place. Route and accents use Scoober orange (#FE8000),
 // measured from Scoober screenshots; panels use Scoober charcoal (#2B2A28).
 export const THEME = {
@@ -7,7 +8,7 @@ export const THEME = {
     road: '#FFFFFF', roadEdge: '#D5D9DE', brick: '#F6F3EE',
     cycle: '#F2B8AA', foot: '#F3F1ED', kerb: '#D9D5CE', parking: '#EDEAE4', bump: '#E2DED7',
     bridge: '#F1EFEB', wall: '#CFCAC2',
-    building: '#D9D3C9', buildingTop: '#E3DED6', // walls clearly darker than the ground (was #F4F1EC)
+    building: SETTINGS.darkerDayBuildings ? '#D9D3C9' : '#F4F1EC', buildingTop: '#E3DED6', // switch in js/settings.js
     dest: '#C9E8D4', destFloor: '#1E8E4E', destEdge: '#1E8E4E',
     houseNo: '#5B636B', label: '#33404C', labelHalo: '#FFFFFF', poi: '#6B747D',
     route: '#FE8000', routeCase: '#FFFFFF', routeDone: '#AFC6E6',

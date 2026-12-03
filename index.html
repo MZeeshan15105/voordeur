@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="vendor/maplibre-gl-4.7.1/maplibre-gl.css">
-<link rel="stylesheet" href="css/app.css?v=2612032105">
+<link rel="stylesheet" href="css/app.css?v=2612031800">
 </head>
 <body data-moment="start">
 <div id="map" aria-label="Map of Groningen"></div>
@@ -71,7 +71,7 @@
     <div class="keys"><button class="key" id="movePin">Move pin</button><button class="key go" id="pinYes">Yes</button></div>
   </div>
 
-  <div class="credit" id="credit">Example order · map data PDOK, 3DBAG, OpenStreetMap · build 2612032105</div>
+  <div class="credit" id="credit">Example order · map data PDOK, 3DBAG, OpenStreetMap · build 2612031800</div>
 </section>
 
 <div class="toast" id="toast" role="status" hidden></div>
@@ -84,8 +84,8 @@ addEventListener('unhandledrejection',e=>{const c=document.getElementById('crash
 <script src="vendor/maplibre-gl-4.7.1/maplibre-gl.js"></script>
 <script>
 /* if this page was cached, fetch the newest build once */
-(function(){var cur='2612032105';try{fetch('./?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/app\.js\?v=(\d+)/);if(m&&m[1]!==cur&&!sessionStorage.getItem('rl'+m[1])){sessionStorage.setItem('rl'+m[1],'1');location.replace(location.pathname+'?b='+m[1])}}).catch(function(){})}catch(e){}})();
+(function(){var cur='2612031800';try{fetch('./?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/app\.js\?v=(\d+)/);if(m&&m[1]!==cur&&!sessionStorage.getItem('rl'+m[1])){sessionStorage.setItem('rl'+m[1],'1');location.replace(location.pathname+(location.search?location.search+'&':'?')+'b='+m[1])}}).catch(function(){})}catch(e){}})();
 </script>
-<script type="module" src="js/app.js?v=2612032105"></script>
+<script type="module" src="js/app.js?v=2612031800"></script>
 </body>
 </html>

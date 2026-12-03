@@ -1,7 +1,8 @@
-import { THEME } from './theme.js?v=2612032105';
-import { buildStyle, applyColours } from './style.js?v=2612032105';
-import * as D from './door.js?v=2612032105';
-import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612032105';
+import { SETTINGS } from './settings.js?v=2612031800';
+import { THEME } from './theme.js?v=2612031800';
+import { buildStyle, applyColours } from './style.js?v=2612031800';
+import * as D from './door.js?v=2612031800';
+import { ICONS, instruction, voice, say, metres } from './nav.js?v=2612031800';
 
 const $ = (id) => document.getElementById(id) || stub(id);
 function stub(id) { // an element an older cached page does not have: make it, so the app keeps working
@@ -11,7 +12,8 @@ function stub(id) { // an element an older cached page does not have: make it, s
 }
 const body = document.body;
 const GRONINGEN = [6.5665, 53.2194];
-const ARRIVE_M = 60; // spec: the arrival view starts at 60 m, so the rider sees the door before stopping
+const ARRIVE_M = SETTINGS.arrivalMetres; // spec: 60 m, so the rider sees the door before stopping (js/settings.js)
+document.documentElement.style.setProperty('--glow-count', SETTINGS.doorGlowPulses > 0 ? String(SETTINGS.doorGlowPulses) : 'infinite');
 const EXAMPLE = { pickup: 'Poelestraat 15', drop: 'Nieuwe Boteringestraat 11a-1', note: 'Bell 11a-1, first floor' };
 
 let night = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -338,7 +340,7 @@ function tick(now) {
   const dt = Math.min(0.1, (now - ride.last) / 1000); ride.last = now;
   let p, brg, newFix = false;
   if (!ride.gps) {
-    if (!ride.freeze) ride.s += dt * 5.5; // demo speed, about 20 km/h: a normal e-bike pace in town
+    if (!ride.freeze) ride.s += dt * SETTINGS.demoSpeedKmh / 3.6; // demo speed from js/settings.js
     ({ p, brg } = at(Math.min(ride.s, O.cum[O.cum.length - 1])));
   } else {
     if (!gps.fix) { requestAnimationFrame(tick); return; }
