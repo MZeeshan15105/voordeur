@@ -5,6 +5,14 @@ const PDOK_LOOKUP = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/lookup';
 const BAG_VBO = 'https://api.pdok.nl/kadaster/bag/ogc/v2/collections/verblijfsobject/items';
 const OSRM = 'https://routing.openstreetmap.de/routed-bike/route/v1/driving/';
 
+// Every request gives up after a while, so one slow free service can never freeze a search or a re-route.
+export function getJSON(url, init = {}, ms = 8000) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  return fetch(url, { ...init, signal: ctl.signal })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .finally(() => clearTimeout(t));
+}
+
 /* ---------- small geometry helpers (metres around a point) ---------- */
 const R = 6378137;
 export function toLocal(lng, lat, o) { // metres east/north of o
@@ -43,7 +51,7 @@ export function wgs2rd(lat, lon) {
 /* ---------- buildings: load the 1 km squares we need ---------- */
 let INDEX = null; const CELLS = new Map();
 export async function buildingCells(bounds) {
-  if (!INDEX) INDEX = await (await fetch('data/buildings/index.json')).json();
+  if (!INDEX) INDEX = await getJSON('data/buildings/index.json', {}, 20000);
   const [ox, oy] = INDEX.origin_rd, s = INDEX.cell_m, n = INDEX.grid;
   const a = wgs2rd(bounds.getSouth(), bounds.getWest()), b = wgs2rd(bounds.getNorth(), bounds.getEast());
   const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - ox) / s)), i1 = Math.min(n - 1, Math.floor((Math.max(a[0], b[0]) - ox) / s));
@@ -53,7 +61,7 @@ export async function buildingCells(bounds) {
   if (want.length > 12) return null; // too far out: keep what we have
   await Promise.all(want.filter(k => !CELLS.has(k)).map(async k => {
     CELLS.set(k, []);
-    try { CELLS.set(k, (await (await fetch(`data/buildings/${k}.json`)).json()).features); } catch (e) { CELLS.delete(k); }
+    try { CELLS.set(k, (await getJSON(`data/buildings/${k}.json`, {}, 20000)).features); } catch (e) { CELLS.delete(k); }
   }));
   return want;
 }
@@ -69,14 +77,14 @@ export function partsAt(lngLat) { // every 3DBAG part of the building under a po
 /* ---------- address search ---------- */
 export async function suggest(q) {
   const u = `${PDOK_SUGGEST}?q=${encodeURIComponent(q + ' Groningen')}&fq=type:adres&rows=6`;
-  const j = await (await fetch(u)).json();
+  const j = await getJSON(u);
   return (j.response?.docs || []).map(d => ({ id: d.id, label: d.weergavenaam }));
 }
 // Restaurants and shops by name (OpenStreetMap, via Photon). Only inside Groningen.
 const FOOD = new Set(['restaurant', 'fast_food', 'cafe', 'bar', 'pub', 'food_court', 'ice_cream', 'biergarten']);
 export async function places(q) {
   const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=53.2194&lon=6.5665&bbox=6.45,53.15,6.70,53.28&limit=12&lang=en`;
-  const j = await (await fetch(u)).json();
+  const j = await getJSON(u);
   return (j.features || []).filter(f => { const p = f.properties;
       return p.name && ((p.osm_key === 'amenity' && FOOD.has(p.osm_value)) || p.osm_key === 'shop'); })
     .slice(0, 5).map(f => { const p = f.properties, addr = [p.street, p.housenumber].filter(Boolean).join(' ');
@@ -87,13 +95,13 @@ export async function places(q) {
 export async function addressAt(point, street = '') {
   const base = PDOK_LOOKUP.replace(/\/lookup$/, '');
   const u = `${base}/reverse?lat=${point[1]}&lon=${point[0]}&type=adres&rows=8&fl=id,afstand,straatnaam`;
-  const docs = (await (await fetch(u)).json()).response?.docs || [];
+  const docs = (await getJSON(u)).response?.docs || [];
   const st = street.toLowerCase();
   const pick = docs.find(d => st && (d.straatnaam || '').toLowerCase() === st && d.afstand <= 60) || docs.find(d => d.afstand <= 25);
   return pick ? lookup(pick.id) : null;
 }
 export async function lookup(id) {
-  const j = await (await fetch(`${PDOK_LOOKUP}?id=${encodeURIComponent(id)}`)).json();
+  const j = await getJSON(`${PDOK_LOOKUP}?id=${encodeURIComponent(id)}`);
   const d = j.response.docs[0];
   const [lng, lat] = d.centroide_ll.match(/[-\d.]+/g).map(Number);
   return { street: d.straatnaam, number: d.huisnummer, letter: d.huisletter || '', addition: d.huisnummertoevoeging || '',
@@ -108,7 +116,7 @@ export async function streetGeom(street, near) {
   const key = street + '|' + near.map(v => v.toFixed(3)).join(',');
   if (streetCache[key]) return streetCache[key];
   const u = `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=${encodeURIComponent(street)}&rows=12&fq=type:weg&fl=straatnaam,geometrie_ll`;
-  const j = await (await fetch(u)).json();
+  const j = await getJSON(u);
   let best = null;
   for (const doc of j.response?.docs || []) {
     if ((doc.straatnaam || '').toLowerCase() !== street.toLowerCase() || !doc.geometrie_ll) continue;
@@ -125,7 +133,7 @@ export async function bells(addr) {
   const [x, y] = addr.point, d = 0.0006;
   const u = `${BAG_VBO}?f=json&limit=200&bbox=${x - d},${y - d},${x + d},${y + d}`;
   try {
-    const j = await (await fetch(u)).json();
+    const j = await getJSON(u);
     const list = (j.features || []).map(f => f.properties)
       .filter(p => p.openbare_ruimte_naam === addr.street && p.huisnummer === addr.number)
       .map(p => `${p.huisnummer}${p.huisletter || ''}${p.toevoeging ? '-' + p.toevoeging : ''}`);
@@ -136,7 +144,11 @@ export async function bells(addr) {
 /* ---------- floor: confirmed sources first, otherwise "likely" ---------- */
 export function floorGuess(addr, note) {
   const t = `${note || ''}`.toLowerCase();
-  const m = t.match(/(\d)\s*(e|ste|de|st|nd|rd|th)?\s*(verdieping|hoog|floor)/) || t.match(/(eerste|tweede|derde|vierde|first|second|third|fourth)\s*(verdieping|floor|etage)/);
+  if (/\b(begane grond|ground floor|parterre)\b/.test(t)) return { floor: 0, sure: true, from: 'note' };
+  // "2 hoog", "2-hoog", "10e verdieping", "2e etage", "3rd floor", "floor 2", "tweede verdieping"
+  const m = t.match(/\b(\d{1,2})\s*-?\s*(?:e|ste|de|st|nd|rd|th)?\s*-?\s*(?:verdieping|hoog|floor|etage)\b/)
+    || t.match(/\b(?:floor|verdieping|etage)\s*(\d{1,2})\b/)
+    || t.match(/\b(eerste|tweede|derde|vierde|first|second|third|fourth)\s*(?:verdieping|floor|etage)\b/);
   const words = { eerste: 1, tweede: 2, derde: 3, vierde: 4, first: 1, second: 2, third: 3, fourth: 4 };
   if (m) return { floor: words[m[1]] ?? Number(m[1]), sure: true, from: 'note' };
   const a = `${addr.addition}`.toLowerCase();
@@ -206,7 +218,7 @@ const MODES = {
   shortest: { shortest: true, bicycle_type: 'city' },
   rideable: { bicycle_type: 'city', use_roads: 0.5, use_hills: 0, avoid_bad_surfaces: 0, use_living_roads: 0.5, use_ferry: 0 }
 };
-const post = (path, obj) => fetch(VALHALLA_BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) }).then(r => r.json());
+const post = (path, obj) => getJSON(VALHALLA_BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
 async function valhalla(from, to, mode) {
   const j = await post('/route', { locations: [{ lat: from[1], lon: from[0] }, { lat: to[1], lon: to[0] }], costing: 'bicycle',
     costing_options: { bicycle: MODES[mode] }, alternates: 2, units: 'kilometers', language: 'en-US' });
@@ -225,7 +237,7 @@ async function valhalla(from, to, mode) {
 // footpath or path, except car-free squares where bikes are allowed. First and last 30 m are ignored.
 async function walkParts(shape, mode) {
   const j = await post('/trace_attributes', { encoded_polyline: shape, costing: 'bicycle', shape_match: 'edge_walk',
-    filters: { attributes: ['edge.names', 'edge.use', 'edge.length', 'edge.begin_shape_index', 'edge.end_shape_index'], action: 'include' } });
+    filters: { attributes: ['edge.names', 'edge.use', 'edge.length', 'edge.begin_shape_index', 'edge.end_shape_index'], action: 'include' } }).catch(() => ({}));
   const pts = decode6(shape), es = j.edges || [], total = es.reduce((a, e) => a + e.length * 1000, 0), bad = [];
   let at = 0;
   for (const e of es) {
@@ -243,7 +255,7 @@ async function walkParts(shape, mode) {
 }
 async function osrm(from, to) {
   const u = `${OSRM}${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true&alternatives=3`;
-  const j = await (await fetch(u)).json();
+  const j = await getJSON(u);
   if (!j.routes?.length) throw new Error('no route');
   return j.routes.map(r => { const st = r.legs[0].steps;
     return { engine: 'fastest', line: r.geometry.coordinates, dist: r.distance, time: r.duration,

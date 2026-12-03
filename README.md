@@ -7,3 +7,5 @@ MIBM Professional Product prototype (Hanze University of Applied Sciences). Exam
 **Data:** PDOK BGT (street surfaces) and BAG (addresses), 3DBAG (building heights and floors, TU Delft / 3DGI), OpenFreeMap / OpenStreetMap (base map, names), OSRM bike routing (FOSSGIS).
 
 **Run:** open the GitHub Pages site on a phone. All colours live in `js/theme.js`.
+
+**Test:** `node tests/door.test.mjs` checks the floor guesser, the door finder and request time limits (no browser or internet needed). The map library (MapLibre GL 4.7.1) is kept in `vendor/`, so the app no longer depends on a CDN.

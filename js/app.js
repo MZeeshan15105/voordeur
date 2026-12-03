@@ -11,6 +11,7 @@ function stub(id) { // an element an older cached page does not have: make it, s
 }
 const body = document.body;
 const GRONINGEN = [6.5665, 53.2194];
+const ARRIVE_M = 30; // Groningen houses are 5 to 8 m wide: 60 m was often three doors early
 const EXAMPLE = { pickup: 'Poelestraat 15', drop: 'Nieuwe Boteringestraat 11a-1', note: 'Bell 11a-1, first floor' };
 
 let night = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -271,7 +272,7 @@ function fillArrive() {
   $('arrAddr').textContent = d.label;
   $('fSide').textContent = O.side ? (O.side === 'right' ? 'Right' : 'Left') : '—';
   $('fSide').classList.toggle('likely', !!O.door && !O.door.sure);
-  $('fFloor').textContent = O.floor ? String(O.floor.floor) : '—';
+  $('fFloor').textContent = O.floor ? (O.floor.floor === 0 ? 'Ground' : String(O.floor.floor)) : '—';
   $('fFloor').classList.toggle('likely', !!O.floor && !O.floor.sure);
   $('fBell').textContent = unit;
   const bn = $('bellnote');
@@ -337,7 +338,7 @@ function tick(now) {
   const dt = Math.min(0.1, (now - ride.last) / 1000); ride.last = now;
   let p, brg, newFix = false;
   if (!ride.gps) {
-    if (!ride.freeze) ride.s += dt * 11; // demo speed, about 40 km/h so the demo is short
+    if (!ride.freeze) ride.s += dt * 5.5; // demo speed, about 20 km/h: a normal e-bike pace in town
     ({ p, brg } = at(Math.min(ride.s, O.cum[O.cum.length - 1])));
   } else {
     if (!gps.fix) { requestAnimationFrame(tick); return; }
@@ -361,7 +362,7 @@ function tick(now) {
   const total = O.cum[O.cum.length - 1];
   puck.setLngLat(p); puck.setRotation(brg);
   banner(Math.min(ride.s, total));
-  if (total - ride.s <= 60 && !ride.arrived) { ride.arrived = true; arrive(); }
+  if (total - ride.s <= ARRIVE_M && !ride.arrived) { ride.arrived = true; arrive(); } // the door preview starts at 60 m, the close-up at 30 m
   if (!ride.gps && ride.s >= total) { ride = null; return; }
   if (follow && !ride.arrived) {
     ride.brg = ride.brg == null ? brg : ride.brg + (((brg - ride.brg + 540) % 360) - 180) * (ride.gps ? 0.25 : 0.08);
@@ -386,14 +387,20 @@ $('recentre').onclick = () => { follow = true; $('recentre').hidden = true; };
   const el = $('slideDone'), th = el.querySelector('.thumb'); let x0 = null, max = 0;
   th.addEventListener('pointerdown', e => { x0 = e.clientX; max = el.clientWidth - th.offsetWidth - 8; th.setPointerCapture(e.pointerId); });
   th.addEventListener('pointermove', e => { if (x0 == null) return; const dx = Math.max(0, Math.min(max, e.clientX - x0)); th.style.transform = `translateX(${dx}px)`; });
-  th.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; th.style.transition = 'transform .2s'; th.style.transform = '';
-    setTimeout(() => th.style.transition = '', 220); if (dx > max * 0.8) { buzz([40]); delivered(); } });
+  const back = () => { th.style.transition = 'transform .24s var(--ease-out)'; th.style.transform = ''; setTimeout(() => th.style.transition = '', 260); };
+  th.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; back(); if (dx > max * 0.8) { buzz([40]); delivered(); } });
+  th.addEventListener('pointercancel', () => { if (x0 == null) return; x0 = null; back(); }); // a call or a system gesture took the touch
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); delivered(); } });
 })();
 function delivered() {
   if (O.drop.restaurant) { const rest = O.drop; reset(); askCustomer(rest); return; }
   moment('done'); setBanner('door', 'Delivered', '');
 }
-$('pinYes').onclick = () => { toast('Thanks. Door saved for this address.'); setTimeout(reset, 1200); };
+$('pinYes').onclick = () => {
+  const p = O.door && O.door.door; // the rider confirmed it: next time this door counts as sure
+  if (p) try { localStorage.setItem('door:' + O.drop.label, JSON.stringify(p)); } catch (err) {}
+  toast(p ? 'Thanks. Door saved on this phone.' : 'Thanks.'); setTimeout(reset, 1200);
+};
 $('movePin').onclick = () => {
   toast('Tap the map where the door is'); map.once('click', e => {
     const p = [e.lngLat.lng, e.lngLat.lat]; doorMk.setLngLat(p);
@@ -411,7 +418,9 @@ if ('geolocation' in navigator && (location.protocol === 'https:' || location.ho
     gps.heading = (c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5) ? c.heading : null; // phone heading only while moving
   }, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
 }
-try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+function keepAwake() { try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {} }
+keepAwake(); // the phone drops this lock whenever the screen locks or the app is hidden, so ask again on return
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 
 moment('start');
 addEventListener('resize', sizes);
